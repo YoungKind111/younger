@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>客户管理</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：客户管理 */
+    .customer-code { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--pg-text); }
+    .amount-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .detail-section { margin-bottom: 16px; }
+    .detail-section .ds-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--pg-text); display: flex; align-items: center; }
+    /* 客户详情：头部常驻关键信息，内容按 Tab 分组 */
+    .cust-head { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--pg-border); margin-bottom: 12px; }
+    .cust-name { font-size: 16px; font-weight: 600; color: var(--pg-text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .cust-hint { font-size: 12px; color: var(--pg-text-secondary); font-weight: 400; }
+    .cust-sub { font-size: 12px; color: var(--pg-text-secondary); margin-top: 4px; }
+    .follow-pop { max-height: 320px; overflow-y: auto; }
+    .follow-cell { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+    .follow-none { color: var(--pg-text-secondary); font-size: 12px; }
+    .follow-target { font-size: 13px; color: var(--pg-text-secondary); margin-bottom: 12px; }
+    .follow-tab-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .follow-tab-head .el-button { margin-left: auto; }
+    .edit-arch { font-size: 12px; color: var(--pg-text-secondary); margin-bottom: 12px; }
+    .emerg-row { display: flex; gap: 8px; width: 100%; }
+    .cust-head .el-button { margin-left: auto; }
+    .detail-tabs { margin-top: 2px; }
+    .oc-counts { font-size: 12px; color: var(--pg-text-secondary); margin-top: 10px; }
+    .form-tip { font-size: 12px; color: var(--pg-text-secondary); line-height: 1.6; margin-top: 4px; }
+    .mask-phone { font-variant-numeric: tabular-nums; }
+
+    /* 订单卡片 - 手风琴模式 */
+    .order-card {
+      border: 1px solid var(--pg-border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      overflow: hidden;
+      transition: all 0.3s;
+      position: relative;
+    }
+    .order-card:hover {
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    .order-card.expanded {
+      box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+    }
+
+    /* 左侧业务类型色条 */
+    .order-card .biz-bar {
+      width: 4px;
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+    }
+    .order-card .biz-bar.yuesao { background: #409eff; }
+    .order-card .biz-bar.yuyingshi { background: #e6a23c; }
+    .order-card .biz-bar.yanglao { background: #67c23a; }
+
+    /* 订单头部（可点击展开） */
+    .order-card .oc-header {
+      display: flex;
+      align-items: center;
+      padding: 12px 16px;
+      cursor: pointer;
+      background: #fff;
+      padding-left: 20px;
+    }
+    .order-card .oc-header:hover {
+      background: #fafafa;
+    }
+    .order-card .oc-main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .order-card .oc-no {
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .order-card .oc-pkg {
+      font-size: 12px;
+      color: var(--pg-text-secondary);
+    }
+    .order-card .oc-amount {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--pg-primary);
+      margin-left: auto;
+    }
+    .order-card .oc-paid {
+      font-size: 12px;
+      color: var(--pg-success);
+      margin-left: 8px;
+    }
+    .order-card .oc-expand {
+      margin-left: 12px;
+      color: var(--pg-text-secondary);
+      transition: transform 0.3s;
+    }
+    .order-card.expanded .oc-expand {
+      transform: rotate(180deg);
+    }
+
+    /* 订单详情（展开区域） */
+    .order-card .oc-detail {
+      padding: 0 16px 16px 20px;
+      border-top: 1px dashed var(--pg-border);
+      background: #fafafa;
+    }
+
+    /* 订单信息汇总 */
+    .oc-summary {
+      display: flex;
+      gap: 24px;
+      padding: 12px;
+      background: #fff;
+      border-radius: 6px;
+      margin-top: 12px;
+      font-size: 12px;
+    }
+    .oc-summary-item {
+      display: flex;
+      flex-direction: column;
+    }
+    .oc-summary-label {
+      color: var(--pg-text-secondary);
+      margin-bottom: 2px;
+    }
+    .oc-summary-value {
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .oc-summary-value.primary { color: var(--pg-primary); }
+    .oc-summary-value.success { color: var(--pg-success); }
+    .oc-summary-value.warning { color: var(--pg-warning); }
+
+    /* 操作按钮 */
+    .oc-actions {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--pg-border);
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    /* 操作按钮组 */
+    .op-buttons {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      white-space: nowrap;
+    }
+    .op-buttons .el-button {
+      padding: 4px 5px;
+      font-size: 12px;
+    }
+    /* Element Plus 给相邻按钮默认加 12px 左边距，与 flex gap 叠加后六个动作会撑破单元格，这里以 gap 为准 */
+    .op-buttons .el-button + .el-button {
+      margin-left: 0;
+    }
+    .op-buttons .el-dropdown {
+      display: inline-flex;
+      align-items: center;
+    }
+    /* 收款下拉的订单候选：一行套餐与天数，二行创建时间与单号 */
+    .pay-order {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+      padding: 2px 0;
+    }
+    .pay-order .po-line1 { font-size: 13px; color: var(--pg-text); }
+    .pay-order .po-line2 { font-size: 12px; color: var(--pg-text-secondary); }
+    /* Element Plus 的选项默认锁死 34px 单行高，两行内容会被裁掉，这里按内容撑开 */
+    .pay-order-popper .el-select-dropdown__item {
+      height: auto;
+      min-height: 46px;
+      padding: 6px 32px 6px 20px;
+      line-height: 1.4;
+      white-space: normal;
+      display: flex;
+      align-items: center;
+    }
+
+    /* 二维码区域 */
+    .qrcode-area { text-align: center; padding: 20px; }
+    .qrcode-placeholder { width: 200px; height: 200px; border: 1px dashed var(--pg-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; background: var(--pg-bg); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('customer-manage', {
+      title: '客户管理',
+      breadcrumb: '人员管理 / 客户管理'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">客户管理</span>
+            </div>
+            <div class="card-body">
+
+              <div class="filter-bar">
+                <el-input v-model="keyword" placeholder="姓名 / 编号 / 手机号 / 微信号" clearable style="width: 240px">
+                  <template #prefix><el-icon><Search /></el-icon></template>
+                </el-input>
+                <el-select v-model="deptFilter" placeholder="所属部门" clearable style="width: 150px" @change="consultantFilter = ''">
+                  <el-option v-for="d in deptOptions" :key="d" :label="d" :value="d"></el-option>
+                </el-select>
+                <el-select v-model="consultantFilter" placeholder="销售顾问" clearable style="width: 130px">
+                  <el-option v-for="c in filterConsultantOptions" :key="c" :label="c" :value="c"></el-option>
+                </el-select>
+                <el-select v-model="sourceLevel1Filter" placeholder="一级渠道" clearable style="width: 130px">
+                  <el-option v-for="s in sourceLevel1Options" :key="s" :label="s" :value="s"></el-option>
+                </el-select>
+                <el-select v-model="stageFilter" placeholder="客户阶段" clearable style="width: 140px">
+                  <el-option v-for="s in stageOptions" :key="s" :label="s" :value="s"></el-option>
+                </el-select>
+                <el-button link type="primary" @click="resetFilters">重置筛选</el-button>
+                <el-button type="primary" style="margin-left: auto" @click="openCreateDialog">
+                  <el-icon style="margin-right:4px"><Plus /></el-icon>新增客户
+                </el-button>
+              </div>
+
+              <el-table :data="pagedData" style="width: 100%" row-class-name="clickable-row" @row-click="openDetail">
+                <el-table-column label="创建时间" width="140">
+                  <template #default="{ row }">{{ row.createdAt }}</template>
+                </el-table-column>
+                <el-table-column label="客户" width="120">
+                  <template #default="{ row }">
+                    <div>{{ row.name }}</div>
+                    <div v-if="row.wecomExternalId" style="margin-top:2px"><el-tag size="small" type="success" effect="plain">已绑SCRM</el-tag></div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="客户阶段" width="130">
+                  <template #default="{ row }">
+                    <div @click.stop>
+                      <el-select
+                        :model-value="row.stage || '信任基础'"
+                        size="small"
+                        style="width:100%"
+                        @change="(v) => onStageChange(row, v)"
+                      >
+                        <el-option v-for="s in stageOptions" :key="s" :label="s" :value="s"></el-option>
+                      </el-select>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="客户号码 / 微信" width="140">
+                  <template #default="{ row }">
+                    <div>{{ row.phone || '—' }}</div>
+                    <div style="font-size:11px;color:var(--pg-text-secondary)">微信 {{ row.wechat || '—' }}</div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="所属部门 / 销售顾问" width="140">
+                  <template #default="{ row }">
+                    <div>{{ row.dept || '—' }}</div>
+                    <div style="font-size:11px;color:var(--pg-text-secondary)">{{ row.consultant || '—' }}</div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="跟进" width="110" align="center">
+                  <template #default="{ row }">
+                    <div class="follow-cell" @click.stop>
+                      <el-popover v-if="(row.follows || []).length" trigger="hover" placement="right" :width="380">
+                        <template #reference>
+                          <el-button link type="primary" size="small">{{ (row.follows || []).length }} 次</el-button>
+                        </template>
+                        <div class="follow-pop">
+                          <el-timeline>
+                            <el-timeline-item v-for="(f, i) in row.follows.slice().reverse()" :key="i" :timestamp="f.time" placement="top">
+                              <div style="font-size:13px;color:var(--pg-text);line-height:1.6">{{ f.content }}</div>
+                              <div style="font-size:12px;color:var(--pg-text-secondary);margin-top:2px">{{ f.way }} · 跟进人 {{ f.by }}</div>
+                              <div v-if="f.next" style="font-size:12px;color:var(--pg-text-secondary);margin-top:2px">下次跟进 {{ f.next }}</div>
+                            </el-timeline-item>
+                          </el-timeline>
+                        </div>
+                      </el-popover>
+                      <span v-else class="follow-none">未跟进</span>
+                      <el-button link type="primary" size="small" @click.stop="openFollow(row)">记跟进</el-button>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="320" fixed="right" align="center">
+                  <template #default="{ row }">
+                    <div class="op-buttons" @click.stop>
+                      <el-button link type="primary" size="small" @click.stop="openDetail(row)">详情</el-button>
+                      <el-button link type="primary" size="small" @click.stop="handleAction('createOrder', row)">创订单</el-button>
+                      <el-button link type="primary" size="small" @click.stop="handleAction('grab', row)">发抢单</el-button>
+                      <el-button link type="primary" size="small" @click.stop="handleAction('interview', row)">发面试</el-button>
+                      <el-button link type="primary" size="small" @click.stop="handleAction('payment', row)">收款</el-button>
+                      <el-button link type="primary" size="small" @click.stop="handleAction('contract', row)">创合同</el-button>
+                    </div>
+                  </template>
+                </el-table-column>
+                <template #empty>
+                  <div style="padding:24px;color:var(--pg-text-secondary)">还没有客户，点击右上角新增客户</div>
+                </template>
+              </el-table>
+
+              <div class="pagination-bar">
+                <el-pagination
+                  v-model:current-page="currentPage"
+                  :page-size="pageSize"
+                  :total="filteredData.length"
+                  layout="total, prev, pager, next"
+                  background
+                ></el-pagination>
+              </div>
+            </div>
+          </div>
+
+          <!-- 客户详情 -->
+          <el-drawer v-model="detailVisible" title="客户详情" size="680px">
+            <div>
+              <div class="cust-head">
+                <div>
+                  <div class="cust-name">
+                    {{ cur.name }}
+                    <el-tag size="small" :type="stageTag(cur.stage)" effect="light">{{ cur.stage || '信任基础' }}</el-tag>
+                    <el-tag size="small" :type="customerStatusTag(cur.status)" effect="light">{{ cur.status || '—' }}</el-tag>
+                    <el-tag v-if="missingSignFields(cur).length" size="small" type="warning" effect="light">合同甲方栏待补 {{ missingSignFields(cur).length }} 项</el-tag>
+                    <el-tag v-else size="small" type="success" effect="light">合同甲方栏信息完整</el-tag>
+                  </div>
+                  <div class="cust-sub">{{ cur.code || '—' }} · {{ cur.phone || cur.wechat }} · {{ cur.dept }} · {{ cur.consultant }} · 建档 {{ cur.createdAt }}</div>
+                </div>
+                <el-button size="small" @click="openEdit(cur)">编辑</el-button>
+              </div>
+
+              <el-tabs v-model="detailTab" class="detail-tabs">
+                <el-tab-pane label="客户信息" name="info">
+                  <div class="detail-section">
+                    <div class="ds-title">合同甲方栏</div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="与服务对象的关系">{{ cur.partyRel || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="证件类型">{{ cur.idType || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="证件号码">{{ maskId(cur.idNumber) }}</el-descriptions-item>
+                      <el-descriptions-item label="证件有效期至">{{ cur.idUntil || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="常住地址" :span="2">{{ cur.homeAddr || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="紧急联系人" :span="2">
+                        <span v-if="cur.emergName">{{ cur.emergName }} · {{ cur.emergRel || '—' }} · {{ cur.emergPhone || '—' }}</span>
+                        <span v-else>—</span>
+                      </el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">来源与备注</div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="一级渠道">{{ cur.sourceLevel1 || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="二级渠道">{{ cur.sourceLevel2 || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="获客时间">{{ cur.acquiredAt || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="推荐人">{{ cur.referrer || '—' }}</el-descriptions-item>
+                      <el-descriptions-item v-if="cur.leadNo" label="来源线索">
+                        <span style="color:var(--pg-primary);cursor:pointer" @click="goLead(cur)">{{ cur.leadNo }}</span>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="备注" :span="2">{{ cur.remark || '—' }}</el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">SCRM 关联
+                      <el-tag v-if="cur.wecomExternalId" size="small" type="success" effect="plain" style="margin-left:8px">已绑</el-tag>
+                      <el-button v-else size="small" style="margin-left:auto" @click="matchScrm(cur)">从 SCRM 匹配</el-button>
+                    </div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="企微外部联系ID" :span="2">
+                        <template v-if="cur.wecomExternalId">
+                          {{ cur.wecomExternalId }}
+                          <el-button link type="primary" size="small" style="margin-left:8px" @click="copyWecom(cur)">复制</el-button>
+                          <el-button link type="primary" size="small" @click="goScrm(cur)">在 SCRM 查看</el-button>
+                          <el-button link type="danger" size="small" @click="unbindWecom(cur)">解绑</el-button>
+                        </template>
+                        <span v-else style="color:var(--pg-text-secondary)">未关联</span>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="绑定时间" :span="2">{{ cur.wecomBindAt || '—' }}</el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">微信授权</div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="授权客户端手机号">{{ cur.authPhone || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="OpenID"><span style="word-break:break-all">{{ cur.openid || '—' }}</span></el-descriptions-item>
+                      <el-descriptions-item label="UnionID" :span="2"><span style="word-break:break-all">{{ cur.unionid || '—' }}</span></el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                </el-tab-pane>
+
+                <el-tab-pane :label="'跟进记录（' + (cur.follows?.length || 0) + '）'" name="follows">
+                  <div class="follow-tab-head">
+                    <span v-if="!(cur.follows || []).length" style="color:var(--pg-text-secondary);font-size:13px">暂无跟进记录</span>
+                    <el-button size="small" type="primary" plain @click="openFollow(cur)">记跟进</el-button>
+                  </div>
+                  <el-timeline v-if="(cur.follows || []).length">
+                    <el-timeline-item v-for="(f, i) in cur.follows.slice().reverse()" :key="i" :timestamp="f.time" placement="top">
+                      <div style="font-size:13px;color:var(--pg-text);line-height:1.6">{{ f.content }}</div>
+                      <div style="font-size:12px;color:var(--pg-text-secondary);margin-top:2px">{{ f.way }} · 跟进人 {{ f.by }}</div>
+                      <div v-if="f.next" style="font-size:12px;color:var(--pg-text-secondary);margin-top:2px">下次跟进 {{ f.next }}</div>
+                    </el-timeline-item>
+                  </el-timeline>
+                </el-tab-pane>
+
+                <el-tab-pane :label="'订单记录（' + (cur.orders?.length || 0) + '）'" name="orders">
+                  <div v-if="!cur.orders || !cur.orders.length" style="color:var(--pg-text-secondary);font-size:13px">暂无订单</div>
+
+                  <!-- 手风琴订单卡片：只放概览，明细去订单详情 -->
+                  <div
+                    v-for="o in cur.orders"
+                    :key="o.orderNo"
+                    class="order-card"
+                    :class="{ expanded: expandedOrders.includes(o.orderNo) }"
+                  >
+                    <div class="biz-bar" :class="getBizClass(o.biz)"></div>
+
+                    <div class="oc-header" @click="toggleOrder(o.orderNo)">
+                      <div class="oc-main">
+                        <div>
+                          <div class="oc-no">{{ o.orderNo }}</div>
+                          <div class="oc-pkg">{{ o.pkg }} · {{ o.days }}天</div>
+                        </div>
+                        <el-tag size="small" :type="orderStatusTag(o.status)" effect="light">{{ o.status }}</el-tag>
+                      </div>
+                      <div style="display: flex; align-items: center;">
+                        <span class="oc-amount">¥{{ o.amount?.toLocaleString() }}</span>
+                        <span class="oc-paid" v-if="o.paid > 0">已收 ¥{{ o.paid?.toLocaleString() }}</span>
+                        <el-icon class="oc-expand"><ArrowDown /></el-icon>
+                      </div>
+                    </div>
+
+                    <div class="oc-detail" v-show="expandedOrders.includes(o.orderNo)">
+                      <div class="oc-summary">
+                        <div class="oc-summary-item">
+                          <span class="oc-summary-label">订单应收</span>
+                          <span class="oc-summary-value primary">¥{{ o.amount?.toLocaleString() }}</span>
+                        </div>
+                        <div class="oc-summary-item">
+                          <span class="oc-summary-label">已收</span>
+                          <span class="oc-summary-value success">¥{{ o.paid?.toLocaleString() }}</span>
+                        </div>
+                        <div class="oc-summary-item">
+                          <span class="oc-summary-label">待收</span>
+                          <span class="oc-summary-value warning">¥{{ (o.pending || 0).toLocaleString() }}</span>
+                        </div>
+                        <div class="oc-summary-item" style="margin-left: auto; text-align: right;">
+                          <span class="oc-summary-label">签约主体</span>
+                          <span style="font-size: 12px;">{{ o.entity }}</span>
+                        </div>
+                      </div>
+
+                      <div class="oc-counts">{{ contractText(o) }}</div>
+
+                      <div class="oc-actions">
+                        <el-button size="small" @click="goOrder(o.orderNo)">订单详情</el-button>
+                        <el-button v-if="o.status !== '已取消' && o.pending > 0" size="small" type="primary" @click="openPayment(o)">生成收款码</el-button>
+                      </div>
+                    </div>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </el-drawer>
+
+          <!-- 新增客户 -->
+          <el-dialog v-model="createVisible" title="新增客户" width="640px">
+            <el-form :model="createForm" label-width="110px">
+              <div class="form-section-title">客户信息</div>
+              <div class="form-grid">
+                <el-form-item label="客户姓名" required>
+                  <el-input v-model="createForm.name" placeholder="请输入客户姓名"></el-input>
+                </el-form-item>
+                <el-form-item label="手机号">
+                  <el-input v-model="createForm.phone" placeholder="手机号 / 微信号至少填一项" maxlength="11"></el-input>
+                </el-form-item>
+                <el-form-item label="微信号">
+                  <el-input v-model="createForm.wechat" placeholder="手机号 / 微信号至少填一项"></el-input>
+                </el-form-item>
+                <el-form-item label="意向业务" required>
+                  <el-select v-model="createForm.biz" placeholder="选择业务类型" style="width: 100%">
+                    <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                  </el-select>
+                </el-form-item>
+              </div>
+
+              <div class="form-section-title">归属信息</div>
+              <div class="form-grid">
+                <el-form-item label="所属部门" required>
+                  <el-select v-model="createForm.dept" placeholder="选择所属部门" @change="onCreateDeptChange" style="width: 100%">
+                    <el-option v-for="d in deptOptions" :key="d" :label="d" :value="d"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="销售顾问" required>
+                  <el-select v-model="createForm.consultant" :disabled="!createForm.dept" :placeholder="createForm.dept ? '选择销售顾问' : '先选所属部门'" style="width: 100%">
+                    <el-option v-for="c in createConsultantOptions" :key="c" :label="c" :value="c"></el-option>
+                  </el-select>
+                </el-form-item>
+              </div>
+
+              <div class="form-section-title">来源渠道</div>
+              <div class="form-grid">
+                <el-form-item label="一级渠道" required>
+                  <el-select v-model="createForm.sourceLevel1" placeholder="选择一级渠道" @change="onCreateChannelChange" style="width: 100%">
+                    <el-option v-for="s in leadSourceLevel1Options" :key="s" :label="s" :value="s"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="二级渠道" required>
+                  <el-select v-model="createForm.sourceLevel2" placeholder="选择二级渠道" :disabled="!createForm.sourceLevel1" style="width: 100%">
+                    <el-option v-for="s in createSourceLevel2Options" :key="s" :label="s" :value="s"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item v-if="isReferralChannel(createForm.sourceLevel1)" label="推荐人" required>
+                  <el-select v-model="createForm.referrer" filterable clearable placeholder="搜索推荐人姓名 / 手机号" style="width: 100%">
+                    <el-option v-for="r in referrerOptions" :key="r.id" :label="r.name + (r.phone ? '（' + r.phone + '）' : '')" :value="r.name"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="获客时间" required>
+                  <el-date-picker v-model="createForm.acquiredAt" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="默认录入时间" style="width: 100%"></el-date-picker>
+                </el-form-item>
+              </div>
+            </el-form>
+            <template #footer>
+              <el-button @click="createVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmCreate">确认新增</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 记跟进 -->
+          <el-dialog v-model="followVisible" title="记跟进" width="520px" :close-on-click-modal="false">
+            <div class="follow-target">{{ followTarget.name }} · {{ followTarget.dept || '—' }} · {{ followTarget.consultant || '—' }}</div>
+            <el-form label-width="90px">
+              <el-form-item label="跟进方式" required>
+                <el-select v-model="followForm.way" style="width: 100%">
+                  <el-option v-for="w in followWayOptions" :key="w" :label="w" :value="w"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="跟进内容" required>
+                <el-input v-model="followForm.content" type="textarea" :rows="3" placeholder="这次沟通了什么、客户怎么回应、下一步做什么"></el-input>
+              </el-form-item>
+              <el-form-item label="下次跟进">
+                <el-date-picker v-model="followForm.next" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width: 100%"></el-date-picker>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="followVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveFollow">保存跟进</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 生成收款码 -->
+          <el-dialog v-model="paymentVisible" title="生成收款码" width="520px">
+            <el-form label-width="100px">
+              <el-form-item label="订单编号">
+                <el-select :model-value="curOrder.orderNo" @change="switchPaymentOrder" style="width: 100%" popper-class="pay-order-popper">
+                  <el-option
+                    v-for="o in paymentOrders"
+                    :key="o.orderNo"
+                    :value="o.orderNo"
+                    :label="o.orderNo + ' · ' + o.pkg + ' · ' + o.days + '天'">
+                    <div class="pay-order">
+                      <span class="po-line1">{{ o.pkg }} · {{ o.days }}天</span>
+                      <span class="po-line2">{{ o.createdAt }} · {{ o.orderNo }}</span>
+                    </div>
+                  </el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="订单应收">
+                <span style="font-size: 16px; font-weight: 600; color: var(--pg-primary)">¥{{ curOrder.amount?.toLocaleString() }}</span>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 12px">已收：¥{{ curOrder.paid?.toLocaleString() }}</span>
+              </el-form-item>
+              <el-form-item label="本次收款" required>
+                <el-input-number v-model="paymentAmount" :min="1" :max="curOrder.pending || 0" :precision="0" placeholder="收款金额" style="width: 200px"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">元</span>
+              </el-form-item>
+              <el-form-item label="收款类型" required>
+                <el-radio-group v-model="paymentType">
+                  <el-radio label="预售金">预售金</el-radio>
+                  <el-radio label="诚意金">诚意金</el-radio>
+                  <el-radio label="定金">定金</el-radio>
+                  <el-radio label="合同金">合同金</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-form>
+            <div class="qrcode-area" v-if="showQrcode">
+              <div class="qrcode-placeholder">
+                <span style="color: var(--pg-text-secondary); font-size: 13px">收款二维码</span>
+              </div>
+              <div style="font-size: 13px; color: var(--pg-text-secondary)">
+                请将二维码发送给客户扫码支付<br>
+                收款金额：¥{{ paymentAmount?.toLocaleString() }}
+              </div>
+            </div>
+            <template #footer>
+              <el-button @click="paymentVisible = false">取消</el-button>
+              <el-button v-if="!showQrcode" type="primary" @click="generateQrcode">生成二维码</el-button>
+              <el-button v-else type="success" @click="sendQrcode">发送给客户</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 编辑客户 -->
+          <el-dialog v-model="editVisible" title="编辑客户" width="640px" :close-on-click-modal="false">
+            <div class="edit-arch">{{ editForm.code || '—' }} · 建档 {{ editForm.createdAt || '—' }} · 获客 {{ editForm.acquiredAt || '—' }}</div>
+            <el-form :model="editForm" label-width="110px">
+              <div class="form-section-title">客户信息</div>
+              <div class="form-grid">
+                <el-form-item label="客户姓名" required>
+                  <el-input v-model="editForm.name" placeholder="请输入客户姓名"></el-input>
+                </el-form-item>
+                <el-form-item label="手机号">
+                  <el-input v-model="editForm.phone" placeholder="手机号 / 微信号至少填一项" maxlength="11"></el-input>
+                </el-form-item>
+                <el-form-item label="微信号">
+                  <el-input v-model="editForm.wechat" placeholder="手机号 / 微信号至少填一项"></el-input>
+                </el-form-item>
+                <el-form-item label="客户阶段">
+                  <el-select v-model="editForm.stage" placeholder="选择客户阶段" style="width: 100%">
+                    <el-option v-for="s in stageOptions" :key="s" :label="s" :value="s"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="所属部门" required>
+                  <el-select v-model="editForm.dept" placeholder="选择所属部门" @change="onEditDeptChange" style="width: 100%">
+                    <el-option v-for="d in deptOptions" :key="d" :label="d" :value="d"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="销售顾问" required>
+                  <el-select v-model="editForm.consultant" :disabled="!editForm.dept" :placeholder="editForm.dept ? '选择销售顾问' : '先选所属部门'" style="width: 100%">
+                    <el-option v-for="c in editConsultantOptions" :key="c" :label="c" :value="c"></el-option>
+                  </el-select>
+                </el-form-item>
+              </div>
+
+              <div class="form-section-title">来源渠道</div>
+              <div class="form-grid">
+                <el-form-item label="一级渠道">
+                  <el-select v-model="editForm.sourceLevel1" placeholder="选择一级渠道" clearable @change="onEditChannelChange" style="width: 100%">
+                    <el-option v-for="s in leadSourceLevel1Options" :key="s" :label="s" :value="s"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="二级渠道">
+                  <el-select v-model="editForm.sourceLevel2" placeholder="选择二级渠道" :disabled="!editForm.sourceLevel1" clearable style="width: 100%">
+                    <el-option v-for="s in editSourceLevel2Options" :key="s" :label="s" :value="s"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item v-if="isReferralChannel(editForm.sourceLevel1)" label="推荐人">
+                  <el-select v-model="editForm.referrer" filterable clearable placeholder="搜索推荐人姓名 / 手机号" style="width: 100%">
+                    <el-option v-for="r in referrerOptions" :key="r.id" :label="r.name + (r.phone ? '（' + r.phone + '）' : '')" :value="r.name"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="获客时间">
+                  <el-date-picker v-model="editForm.acquiredAt" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="选择获客时间" style="width: 100%"></el-date-picker>
+                </el-form-item>
+              </div>
+
+              <div class="form-section-title">
+                <span>合同甲方栏</span>
+                <el-tag v-if="missingSignFields(editForm).length" size="small" type="warning" effect="light">待补 {{ missingSignFields(editForm).length }} 项</el-tag>
+                <el-tag v-else size="small" type="success" effect="light">信息完整</el-tag>
+              </div>
+              <div class="form-grid">
+                <el-form-item label="与服务对象的关系">
+                  <el-select v-model="editForm.partyRel" placeholder="签约人与服务对象的关系" clearable style="width: 100%">
+                    <el-option v-for="r in partyRelOptions" :key="r" :label="r" :value="r"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="证件类型">
+                  <el-select v-model="editForm.idType" placeholder="选择证件类型" clearable style="width: 100%">
+                    <el-option v-for="t in idTypeOptions" :key="t" :label="t" :value="t"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="证件号码">
+                  <el-input v-model="editForm.idNumber" placeholder="合同甲方证件号" maxlength="18"></el-input>
+                </el-form-item>
+                <el-form-item label="证件有效期至">
+                  <el-date-picker v-model="editForm.idUntil" type="date" value-format="YYYY-MM-DD" placeholder="选择有效期至" style="width: 100%"></el-date-picker>
+                </el-form-item>
+                <el-form-item label="常住地址" class="grid-span-2">
+                  <el-input v-model="editForm.homeAddr" placeholder="省市区 + 小区楼栋门牌"></el-input>
+                </el-form-item>
+                <el-form-item label="紧急联系人" class="grid-span-2">
+                  <div class="emerg-row">
+                    <el-input v-model="editForm.emergName" placeholder="姓名" style="flex: 2"></el-input>
+                    <el-select v-model="editForm.emergRel" placeholder="关系" clearable style="flex: 1">
+                      <el-option v-for="r in emergRelOptions" :key="r" :label="r" :value="r"></el-option>
+                    </el-select>
+                    <el-input v-model="editForm.emergPhone" placeholder="联系电话" maxlength="11" style="flex: 2"></el-input>
+                  </div>
+                </el-form-item>
+                <el-form-item label="备注" class="grid-span-2">
+                  <el-input v-model="editForm.remark" type="textarea" :rows="2" placeholder="其他补充说明（选填）"></el-input>
+                  <div v-if="editForm.leadNo" class="form-tip">与线索 {{ editForm.leadNo }} 同步，保存后两边一致。</div>
+                </el-form-item>
+              </div>
+            </el-form>
+            <template #footer>
+              <el-button @click="editVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmEdit">确认保存</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        // 组织架构与业务类型从 shared-data 唯一源派生，不再在本页硬编码
+        const deptOptions = computed(() => SharedData.salesDepts());
+        const bizOptions = SharedData.BIZ_TYPES;
+        const consultantOptions = computed(() => SharedData.allConsultants());
+
+        // 签约主体矩阵（唯一可信数据源，key = 销售部门|业务类型；空白 = 未配置，不能建单/签约/收款）
+        // 优先从 SharedStore(localStorage 'ymEntityMatrix') 读取，未加载 shared-store.js 时回退到本地 CANON 常量
+        const DEFAULT_ENTITY_MATRIX = {
+          '华东销售部|月嫂': '上海XX家政有限公司',
+          '华东销售部|育婴师': '上海XX家政有限公司',
+          '华东销售部|养老': '上海XX照护有限公司',
+          '华南销售部|月嫂': '广州YY家政服务有限公司',
+          '华南销售部|育婴师': '深圳ZZ家政服务有限公司',
+          '华南销售部|养老': ''
+        };
+        const entityMatrix = (window.SharedStore && typeof window.SharedStore.loadStore === 'function')
+          ? window.SharedStore.loadStore('ymEntityMatrix', DEFAULT_ENTITY_MATRIX)
+          : DEFAULT_ENTITY_MATRIX;
+        // 按「销售部门 × 业务类型」匹配签约主体；命中空白/未配置返回 ''
+        const matchEntity = (dept, biz) => (dept && biz ? (entityMatrix[dept + '|' + biz] || '') : '');
+        // 订单是否具备有效签约主体（无主体不能收款/发起合同，见 §7.6 前置约束）
+        const hasValidEntity = (o) => !!(o && o.entity && o.entity !== '-');
+
+        // 客户 + 其名下订单/收款/退款/合同 统一来自 SharedData（shared-data.js），不再各自硬编码嵌套副本
+        const tableData = ref(SharedData.customerManageTable());
+
+        // 签约信息（合同甲方栏 8 项中的档案部分）：缺项时发起合同无法自动带出
+        // 甲方档案字段已包含在 SharedData.customerManageTable() 中，无需再合并
+        const idTypeOptions = ['身份证', '护照', '港澳台居民居住证', '香港来往大陆通行证', '澳门来往大陆通行证', '台湾居民来往大陆通行证', '外国人永久居留证', '军官证', '其他'];
+        const partyRelOptions = ['本人', '配偶', '父母', '子女', '亲属', '其他'];
+        const emergRelOptions = ['配偶', '父母', '子女', '兄弟姐妹', '亲属', '朋友', '同事', '其他'];
+        const maskId = (no) => {
+          const s = String(no || '');
+          if (!s) return '—';
+          return s.length <= 6 ? s : s.slice(0, 4) + '**********' + s.slice(-4);
+        };
+        const missingSignFields = (c) => {
+          if (!c || !c.name) return [];
+          return SharedData.missingCustomerSignFields(c).map(x => x.label);
+        };
+
+        const keyword = ref('');
+        const deptFilter = ref('');
+        const consultantFilter = ref('');
+        const sourceLevel1Filter = ref('');
+        const stageFilter = ref('');
+        const stageOptions = SharedData.CUSTOMER_STAGES;
+        const currentUser = SharedData.CURRENT_USER;
+        const leadSourceLevel1Options = SharedData.LEAD_FIELDS.sourceLevel1;
+        const createSourceLevel2Options = computed(() => SharedData.LEAD_FIELDS.sourceLevel2Map[createForm.value.sourceLevel1] || []);
+        const REFERRAL_SOURCES = ['转介绍'];
+        const isReferralChannel = (v) => REFERRAL_SOURCES.indexOf(v) > -1;
+        const referrerOptions = computed(() => SharedData.referrerCustomers());
+        const onCreateChannelChange = () => {
+          createForm.value.sourceLevel2 = '';
+          createForm.value.referrer = '';
+        };
+        const stageTag = (s) => ({
+          '成交(已签约)': 'success', '黄单': 'warning', '信任基础': 'primary', '匹配': 'primary',
+          '促单': 'warning', '对比&考虑': 'info', '放弃&转交': 'danger', '无效客户': 'info'
+        }[s] || 'info');
+        const currentPage = ref(1);
+        const pageSize = 10;
+        // 部门选定后，顾问候选收窄到该部门下的顾问
+        const filterConsultantOptions = computed(() => {
+          if (!deptFilter.value) return consultantOptions.value;
+          const names = new Set(tableData.value.filter(r => r.dept === deptFilter.value).map(r => r.consultant).filter(Boolean));
+          return consultantOptions.value.filter(c => names.has(c));
+        });
+        // 一级渠道候选取当前客户里实际出现的值
+        const sourceLevel1Options = computed(() => Array.from(new Set(tableData.value.map(r => r.sourceLevel1).filter(Boolean))));
+
+        const filteredData = computed(() => tableData.value.filter(row => {
+          const kw = keyword.value.trim();
+          const matchKw = !kw || row.name.includes(kw) || (row.code || '').includes(kw)
+            || (row.phone || '').includes(kw) || (row.wechat || '').includes(kw);
+          const matchDept = !deptFilter.value || row.dept === deptFilter.value;
+          const matchConsultant = !consultantFilter.value || row.consultant === consultantFilter.value;
+          const matchSource = !sourceLevel1Filter.value || row.sourceLevel1 === sourceLevel1Filter.value;
+          const matchStage = !stageFilter.value || row.stage === stageFilter.value;
+          return matchKw && matchDept && matchConsultant && matchSource && matchStage;
+        }));
+
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+
+        const orderStatusTag = (s) => ({
+          '意向订单': 'info', '已签署未服务': 'warning', '服务中': 'primary',
+          '服务完成': 'success', '已取消': 'danger'
+        }[s] || 'info');
+        const customerStatusTag = (s) => ({
+          '新建': 'info', '意向': 'warning', '已成交': 'success',
+          '服务中': 'primary', '已流失': 'danger'
+        }[s] || 'info');
+        // 客户证件照片：原型只记上传状态，不接真实上传
+        // 手风琴展开状态
+        const expandedOrders = ref([]);
+        const toggleOrder = (orderNo) => {
+          const idx = expandedOrders.value.indexOf(orderNo);
+          if (idx > -1) {
+            expandedOrders.value.splice(idx, 1);
+          } else {
+            expandedOrders.value.push(orderNo);
+          }
+        };
+
+        // 业务类型样式
+        const getBizClass = (biz) => ({
+          '月嫂': 'yuesao',
+          '育婴师': 'yuyingshi',
+          '养老': 'yanglao'
+        }[biz] || '');
+
+        const detailVisible = ref(false);
+        const detailTab = ref('info');
+        const cur = ref({});
+        const openDetail = (row) => {
+          cur.value = row;
+          detailTab.value = 'info';
+          expandedOrders.value = []; // 重置展开状态
+          detailVisible.value = true;
+        };
+        const goLead = (row) => {
+          try { sessionStorage.setItem('highlightLead', row.leadNo); } catch (e) { /* 受限环境忽略 */ }
+          location.href = 'lead-manage.html';
+        };
+        const refreshCust = (row) => {
+          tableData.value = SharedData.customerManageTable();
+          const fresh = tableData.value.find(r => r.id === row.id);
+          if (fresh && detailVisible.value) cur.value = fresh;
+          return fresh;
+        };
+        const matchScrm = (row) => {
+          const id = SharedData.matchScrmExternal(row.phone, row.wechat);
+          if (!id) { ElementPlus.ElMessage.warning('SCRM 中无此联系人，请先添加企微好友'); return; }
+          const taken = SharedData.wecomIdTaken(id, row.name);
+          if (taken) { ElementPlus.ElMessage.warning('该外部联系ID已存在于' + taken + '，不能重复绑定'); return; }
+          SharedData.upsertCustomer(Object.assign({}, row, { wecomExternalId: id, wecomBindAt: new Date().toLocaleString() }));
+          refreshCust(row);
+          ElementPlus.ElMessage.success('已关联 SCRM：' + id);
+        };
+        const unbindWecom = (row) => {
+          SharedData.upsertCustomer(Object.assign({}, row, { wecomExternalId: '', wecomBindAt: '' }));
+          refreshCust(row);
+          ElementPlus.ElMessage.success('已解除 SCRM 关联');
+        };
+        const copyWecom = (row) => {
+          try { navigator.clipboard.writeText(row.wecomExternalId); ElementPlus.ElMessage.success('已复制外部联系ID'); }
+          catch (e) { ElementPlus.ElMessage.warning('复制失败，请手动选择'); }
+        };
+        const goScrm = (row) => {
+          ElementPlus.ElMessage.info('跳转 SCRM 查看外部联系人（原型演示）：' + row.wecomExternalId);
+        };
+        // 客户抽屉里的订单只放概览，明细统一去订单详情看；这里只留一句合同状态
+        const contractText = (o) => {
+          const cs = o.contracts || [];
+          if (!cs.length) return '合同：未发起';
+          if (cs.some(c => c.status === '完成')) return '合同：已签署';
+          if (cs.some(c => c.status === '签署中')) return '合同：签署中';
+          if (cs.some(c => c.status === '草稿')) return '合同：草稿待发起';
+          return '合同：已取消或过期';
+        };
+        const goOrder = (orderNo) => { window.location.href = 'order-detail.html#orderNo=' + orderNo; };
+        // 支持 ?customerCode= 或 #customerCode= 深链：自动打开客户详情
+        const checkOpenCustomer = () => {
+          const params = new URLSearchParams(window.location.search);
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+          const target = params.get('customerCode') || hashParams.get('customerCode');
+          if (!target) return;
+          const row = tableData.value.find(r => r.code === target);
+          if (row) openDetail(row);
+          else ElementPlus.ElMessage.warning('未找到客户 ' + target);
+        };
+        checkOpenCustomer();
+        window.addEventListener('hashchange', checkOpenCustomer);
+
+        const createVisible = ref(false);
+        const nowDateTime = () => {
+          const d = new Date();
+          return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        };
+        const emptyCustForm = () => ({ name: '', phone: '', wechat: '', biz: '', dept: currentUser.dept, consultant: currentUser.name, stage: '信任基础', idType: '身份证', idNumber: '', idUntil: '', partyRel: '', homeAddr: '', emergName: '', emergRel: '', emergPhone: '', remark: '', leadId: null, leadNo: '', source: '', sourceLevel1: '', sourceLevel2: '', referrer: '', acquiredAt: '', authPhone: '', openid: '', unionid: '' });
+        const createForm = ref(emptyCustForm());
+        const createConsultantOptions = computed(() => createForm.value.dept ? SharedData.consultantsOf(createForm.value.dept) : []);
+        const onCreateDeptChange = () => {
+          if (createConsultantOptions.value.indexOf(createForm.value.consultant) === -1) createForm.value.consultant = '';
+        };
+        const openCreateDialog = () => {
+          createForm.value = emptyCustForm();
+          createForm.value.acquiredAt = nowDateTime();
+          createVisible.value = true;
+        };
+        const confirmCreate = () => {
+          const f = createForm.value;
+          if (!f.name || !f.biz || !f.dept || !f.consultant || !f.acquiredAt) {
+            ElementPlus.ElMessage.warning('请填写完整信息');
+            return;
+          }
+          if (!f.phone && !f.wechat) { ElementPlus.ElMessage.warning('手机号与微信号至少填写一项'); return; }
+          if (f.phone && !f.phone.includes('*') && !/^\d{11}$/.test(f.phone)) { ElementPlus.ElMessage.warning('手机号需为 11 位数字'); return; }
+          if (!f.sourceLevel1 || !f.sourceLevel2) { ElementPlus.ElMessage.warning('请选择一级渠道与二级渠道'); return; }
+          if (isReferralChannel(f.sourceLevel1) && !f.referrer) { ElementPlus.ElMessage.warning('一级渠道为转介绍，请选择推荐人'); return; }
+          if (f.phone) {
+            const dup = SharedData.phoneTaken(f.phone, f.name);
+            if (dup) {
+              ElementPlus.ElMessage.warning('该手机号已存在于' + dup + '，请先核对');
+              return;
+            }
+          }
+          // 按「客户所属销售部门 × 所选业务类型」从签约主体矩阵取主体；命中空白组合不允许建单（§7.6）
+          const entity = matchEntity(f.dept, f.biz);
+          if (!entity) {
+            ElementPlus.ElMessage.warning('该部门×业务未配置签约主体，不能创建订单');
+            return;
+          }
+          const nowText = new Date().toLocaleString();
+          const customer = {
+            id: Date.now(),
+            code: SharedData.nextCustomerCode(),
+            name: f.name, phone: f.phone, wechat: f.wechat || '', dept: f.dept, consultant: f.consultant,
+            createdAt: nowText, source: f.sourceLevel1 + ' / ' + f.sourceLevel2, acquiredAt: f.acquiredAt,
+            sourceLevel1: f.sourceLevel1, sourceLevel2: f.sourceLevel2, referrer: isReferralChannel(f.sourceLevel1) ? f.referrer : '', stage: f.stage || '信任基础',
+            authPhone: '', openid: '', unionid: '',
+            idType: f.idType, idNumber: f.idNumber, idUntil: f.idUntil || '',
+            partyRel: f.partyRel, homeAddr: f.homeAddr,
+            emergName: f.emergName, emergRel: f.emergRel, emergPhone: f.emergPhone,
+            remark: f.remark || ''
+          };
+          const order = {
+            id: Date.now() + 1,
+            orderNo: SharedData.nextOrderNo(),
+            customerId: customer.id,
+            customer: customer.name, customerPhone: customer.phone,
+            entity: entity, biz: f.biz, pkg: f.biz + '服务 · 待定级',
+            days: 0, pkgAmount: 0, discount: 100, holidayAmount: 0, amount: 0, paid: 0,
+            status: '意向订单', createdAt: nowText, period: '',
+            contractNo: '待生成', receiptNo: '待收款', settleNo: '待生成',
+            addrSame: '是', address: customer.homeAddr,
+            stayHome: '', servicePeriod: '', servicePlace: '', remark: f.remark || '',
+            dueDate: '', twinType: '', twinOrder: '', twinA: '', twinB: '',
+            babyName: '', babyBirth: '', babyGender: '',
+            nightSleep: '', careFocus: [], specialNeeds: [],
+            elderlyName: '', elderlyGender: '', elderlyAge: '', healthStatus: '',
+            nursingNeeds: [], chronicDisease: [], familySupport: '',
+            startDate: '', caregiver: '', caregiverIdNo: '', suppContent: '', changes: [],
+            cancelReason: '', cancelledBy: '', cancelledAt: '',
+            payments: [], refunds: [], contracts: [], schedule: null
+          };
+          const leadNo = SharedData.nextLeadNo();
+          const lead = {
+            id: SharedData.nextLeadId(), leadNo,
+            name: customer.name, phone: customer.phone, wechat: customer.wechat, biz: f.biz,
+            source: f.sourceLevel1 + ' / ' + f.sourceLevel2, sourceLevel1: f.sourceLevel1, sourceLevel2: f.sourceLevel2,
+            referrer: isReferralChannel(f.sourceLevel1) ? f.referrer : '',
+            provider: currentUser.name, providerDept: currentUser.dept,
+            dept: f.dept, consultant: f.consultant,
+            status: '已转客户', acquiredAt: f.acquiredAt || nowText, createdAt: nowText,
+            lastFollowAt: nowText, nextFollowAt: '',
+            invalidConfirmAt: '', invalidConfirmedBy: '', invalidConfirmedAt: '', lostReason: '',
+            convertedCustomer: customer.name, convertedAt: nowText,
+            customerId: customer.id, customerCode: customer.code,
+            follows: [{ time: nowText, way: '其他', by: f.consultant, content: '新建客户时自动生成线索并完成关联。', next: '' }],
+            remark: customer.remark || ''
+          };
+          customer.leadId = lead.id;
+          customer.leadNo = leadNo;
+          SharedData.upsertLead(lead);
+          SharedData.upsertCustomer(customer);
+          SharedData.upsertOrder(order);
+          tableData.value = SharedData.customerManageTable();
+          createVisible.value = false;
+          ElementPlus.ElMessage.success('客户新增成功，已生成已转客户线索 ' + leadNo + '，并创建「' + f.biz + '」意向订单');
+        };
+
+        // 收款相关
+        const paymentVisible = ref(false);
+        const curOrder = ref({});
+        const paymentOrders = ref([]);
+        const paymentAmount = ref(0);
+        const paymentType = ref('定金');
+        const showQrcode = ref(false);
+
+        const openPayment = (row) => {
+          // 如果是订单对象
+          if (row.orderNo) {
+            curOrder.value = row;
+            // 弹窗内可切换的候选 = 该客户名下全部订单
+            paymentOrders.value = (cur.value.orders || []).some(o => o.orderNo === row.orderNo) ? cur.value.orders : [row];
+          } else {
+            paymentOrders.value = row.orders || [];
+            // 如果是客户对象，取第一个未付清的订单
+            const unpaidOrder = row.orders?.find(o => o.status !== '已取消' && (o.pending || 0) > 0);
+            if (unpaidOrder) {
+              curOrder.value = unpaidOrder;
+            } else {
+              ElementPlus.ElMessage.warning('该客户没有待收款的订单');
+              return;
+            }
+          }
+          if (curOrder.value.status === '已取消') {
+            ElementPlus.ElMessage.warning('订单已取消，不能收款');
+            return;
+          }
+          // 前置约束（§7.6）：无有效签约主体的订单不能收款
+          if (!hasValidEntity(curOrder.value)) {
+            ElementPlus.ElMessage.warning('该订单无有效签约主体，不能收款');
+            return;
+          }
+          paymentAmount.value = curOrder.value.pending || 0;
+          paymentType.value = '定金';
+          showQrcode.value = false;
+          paymentVisible.value = true;
+        };
+
+        // 弹窗内切换订单：应收/待收与收款码随该单重算；无有效签约主体的订单不可切
+        const switchPaymentOrder = (orderNo) => {
+          const o = paymentOrders.value.find(x => x.orderNo === orderNo);
+          if (!o) return;
+          if (!hasValidEntity(o)) {
+            ElementPlus.ElMessage.warning('该订单无有效签约主体，不能收款');
+            return;
+          }
+          if (o.status === '已取消') {
+            ElementPlus.ElMessage.warning('订单已取消，不能收款');
+            return;
+          }
+          curOrder.value = o;
+          paymentAmount.value = o.pending || 0;
+          showQrcode.value = false;
+        };
+
+        const generateQrcode = () => {
+          if (!paymentAmount.value || paymentAmount.value <= 0) {
+            ElementPlus.ElMessage.warning('请输入收款金额');
+            return;
+          }
+          showQrcode.value = true;
+        };
+
+        const sendQrcode = () => {
+          ElementPlus.ElMessage.success('收款二维码已发送给客户（原型演示）');
+          paymentVisible.value = false;
+        };
+
+        const resetFilters = () => {
+          keyword.value = '';
+          deptFilter.value = '';
+          consultantFilter.value = '';
+          sourceLevel1Filter.value = '';
+          stageFilter.value = '';
+          currentPage.value = 1;
+        };
+
+        // 编辑客户
+        const editVisible = ref(false);
+        const editForm = ref(emptyCustForm());
+        const editConsultantOptions = computed(() => editForm.value.dept ? SharedData.consultantsOf(editForm.value.dept) : []);
+        const editSourceLevel2Options = computed(() => SharedData.LEAD_FIELDS.sourceLevel2Map[editForm.value.sourceLevel1] || []);
+        const onEditChannelChange = () => {
+          editForm.value.sourceLevel2 = '';
+          editForm.value.referrer = '';
+        };
+        const onEditDeptChange = () => {
+          if (editConsultantOptions.value.indexOf(editForm.value.consultant) === -1) editForm.value.consultant = '';
+        };
+        const openEdit = (row) => {
+          editForm.value = { ...emptyCustForm(), ...row };
+          editVisible.value = true;
+        };
+        const confirmEdit = () => {
+          const f = editForm.value;
+          if (!f.name || !f.dept || !f.consultant) {
+            ElementPlus.ElMessage.warning('请填写完整信息');
+            return;
+          }
+          if (!f.phone && !f.wechat) { ElementPlus.ElMessage.warning('手机号与微信号至少填写一项'); return; }
+          if (f.phone && !f.phone.includes('*') && !/^\d{11}$/.test(f.phone)) { ElementPlus.ElMessage.warning('手机号需为 11 位数字'); return; }
+          if (isReferralChannel(f.sourceLevel1) && !f.referrer) { ElementPlus.ElMessage.warning('一级渠道为转介绍，请选择推荐人'); return; }
+          if (f.phone) {
+            const dup = SharedData.phoneTaken(f.phone, f.name);
+            if (dup) {
+              ElementPlus.ElMessage.warning('该手机号已存在于' + dup + '，请先核对');
+              return;
+            }
+          }
+          const miss = missingSignFields(f);
+          if (miss.length) {
+            ElementPlus.ElMessage.warning('合同甲方栏信息待补：' + miss.join('、'));
+          }
+          const level1 = f.sourceLevel1 || String(f.source || '').split(' / ')[0] || '';
+          const level2 = f.sourceLevel2 || String(f.source || '').split(' / ')[1] || '';
+          const customer = {
+            id: f.id, code: f.code || '',
+            name: f.name, phone: f.phone, wechat: f.wechat || '', dept: f.dept, consultant: f.consultant,
+            createdAt: f.createdAt || new Date().toLocaleString(),
+            source: (level1 && level2) ? (level1 + ' / ' + level2) : (f.source || ''),
+            sourceLevel1: level1,
+            sourceLevel2: level2, referrer: isReferralChannel(level1) ? (f.referrer || '') : '',
+            acquiredAt: f.acquiredAt || '',
+            stage: f.stage || '信任基础',
+            authPhone: f.authPhone || '', openid: f.openid || '', unionid: f.unionid || '',
+            leadId: f.leadId || null, leadNo: f.leadNo || '',
+            idType: f.idType, idNumber: f.idNumber, idUntil: f.idUntil || '',
+            partyRel: f.partyRel, homeAddr: f.homeAddr,
+            emergName: f.emergName, emergRel: f.emergRel, emergPhone: f.emergPhone,
+            remark: f.remark || '', follows: f.follows || []
+          };
+          SharedData.upsertCustomer(customer);
+          // 有来源线索的客户：渠道、推荐人、获客时间、备注一并写回线索，两边不再各说各话
+          const linkedLead = SharedData.leadList().find(l => (f.leadId && l.id === f.leadId) || (f.leadNo && l.leadNo === f.leadNo));
+          if (linkedLead) {
+            SharedData.upsertLead(Object.assign({}, linkedLead, {
+              source: customer.source, sourceLevel1: customer.sourceLevel1, sourceLevel2: customer.sourceLevel2,
+              referrer: customer.referrer, acquiredAt: f.acquiredAt || linkedLead.acquiredAt || '',
+              remark: f.remark || ''
+            }));
+          }
+          tableData.value = SharedData.customerManageTable();
+          const fresh = tableData.value.find(r => r.id === customer.id);
+          if (fresh && detailVisible.value) cur.value = fresh;
+          editVisible.value = false;
+          ElementPlus.ElMessage.success(linkedLead ? '客户信息已更新，已同步线索 ' + linkedLead.leadNo : '客户信息已更新');
+        };
+
+        // 列表内直接改：只回写改到的那几个字段，先把原始档案取回来再合并
+        const patchCustomer = (row, patch) => {
+          const base = SharedData.customers().find(c => c.id === row.id);
+          if (!base) { ElementPlus.ElMessage.warning('未找到该客户档案'); return false; }
+          SharedData.upsertCustomer(Object.assign({}, base, patch));
+          tableData.value = SharedData.customerManageTable();
+          if (detailVisible.value && cur.value && cur.value.id === row.id) {
+            cur.value = tableData.value.find(r => r.id === row.id) || cur.value;
+          }
+          return true;
+        };
+        const onStageChange = (row, val) => {
+          if (patchCustomer(row, { stage: val })) ElementPlus.ElMessage.success(row.name + ' 阶段已改为「' + val + '」');
+        };
+
+        // 列表内快速记跟进
+        const followWayOptions = SharedData.LEAD_FIELDS.followWays;
+        const followVisible = ref(false);
+        const followTarget = ref({});
+        const emptyFollow = () => ({ way: '电话', content: '', next: '' });
+        const followForm = ref(emptyFollow());
+        const openFollow = (row) => {
+          followTarget.value = row;
+          followForm.value = emptyFollow();
+          followVisible.value = true;
+        };
+        const saveFollow = () => {
+          const f = followForm.value;
+          if (!f.content.trim()) { ElementPlus.ElMessage.warning('请填写跟进内容'); return; }
+          const t = followTarget.value;
+          const base = SharedData.customers().find(c => c.id === t.id) || {};
+          const follows = (base.follows || []).concat([{
+            time: nowDateTime(), way: f.way, by: t.consultant || currentUser.name,
+            content: f.content.trim(), next: f.next || ''
+          }]);
+          if (patchCustomer(t, { follows })) {
+            followVisible.value = false;
+            ElementPlus.ElMessage.success('跟进已记录');
+          }
+        };
+
+        // 业务动作处理
+        // 说明：订单在创建时即已按「部门 × 业务类型」矩阵绑定业务类型与签约主体，
+        // 不再提供"事后补选业务类型"的绕过弹窗（避免变相绕过"订单创建后主体不可变更"，§7.6）。
+        const handleAction = (cmd, row) => {
+          executeAction(cmd, row);
+        };
+
+        const executeAction = (cmd, row) => {
+          const actionNames = {
+            'interview': '发起面试',
+            'payment': '收款',
+            'contract': '创建合同',
+            'createOrder': '创建订单',
+            'grab': '发起抢单'
+          };
+
+          if (cmd === 'payment') {
+            openPayment(row);
+          } else if (cmd === 'createOrder') {
+            // 跳到订单管理并带上客户，订单页自动打开「创建订单」弹窗
+            sessionStorage.setItem('openCreateOrderFor', JSON.stringify({
+              customerId: row.id, customer: row.name, customerPhone: row.phone,
+              dept: row.dept, homeAddr: row.homeAddr || ''
+            }));
+            window.location.href = 'order-manage.html';
+          } else if (cmd === 'contract') {
+            // 前置约束（§7.6）：无有效签约主体的订单不能发起合同
+            const orders = row.orders || [];
+            if (!orders.some(o => hasValidEntity(o))) {
+              ElementPlus.ElMessage.warning('该部门×业务未配置签约主体，不能发起合同');
+              return;
+            }
+            ElementPlus.ElMessage.success(`${actionNames[cmd]}功能（原型演示）`);
+          } else {
+            ElementPlus.ElMessage.success(`${actionNames[cmd]}功能（原型演示）`);
+          }
+        };
+
+        return {
+          deptOptions, consultantOptions, bizOptions, tableData,
+          idTypeOptions, partyRelOptions, emergRelOptions, maskId, missingSignFields,
+          keyword, deptFilter, consultantFilter, sourceLevel1Filter, stageFilter, stageOptions, stageTag, leadSourceLevel1Options, createSourceLevel2Options, isReferralChannel, referrerOptions, onCreateChannelChange, createConsultantOptions, onCreateDeptChange, editConsultantOptions, onEditDeptChange, currentPage, pageSize,
+          filterConsultantOptions, sourceLevel1Options,
+          filteredData, pagedData, orderStatusTag,
+          detailVisible, cur, openDetail, detailTab, contractText, goOrder, goLead, matchScrm, unbindWecom, copyWecom, goScrm,
+          createVisible, createForm, openCreateDialog, confirmCreate,
+          paymentVisible, curOrder, paymentOrders, paymentAmount, paymentType, showQrcode,
+          openPayment, switchPaymentOrder, generateQrcode, sendQrcode,
+          resetFilters, customerStatusTag,
+          expandedOrders, toggleOrder, getBizClass,
+          editVisible, editForm, openEdit, confirmEdit, editSourceLevel2Options, onEditChannelChange,
+          onStageChange, followVisible, followTarget, followForm, followWayOptions, openFollow, saveFollow,
+          handleAction
+        };
+      }
+    }).mount('#app');
+
+    // 深链支持：从合同管理跳转过来时，自动打开对应客户详情
+    const _hl = sessionStorage.getItem('highlightCustomer');
+    if (_hl) {
+      sessionStorage.removeItem('highlightCustomer');
+      const _vm = document.getElementById('app')._vnode.component.setupState;
+      const _target = _vm.tableData.find(c => c.name === _hl);
+      if (_target) {
+        setTimeout(() => { _vm.openDetail(_target); }, 300);
+      }
+    }
+  </script>
+</body>
+</html>

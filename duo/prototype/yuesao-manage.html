@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>护理人员管理</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：护理人员管理（档案共用样式见 shared-styles.css） */
+    /* 老师跟岗位走：各岗同值只显示一次，异值逐行「岗位 · 老师」 */
+    .teacher-line { display: flex; align-items: center; gap: 4px; line-height: 20px; font-size: 13px; }
+    .teacher-line .t-job { color: var(--pg-text-secondary); font-size: 12px; }
+    /* 离职是终态：整行文字置灰，避免误点 */
+    .row-dim td, .row-dim .ys-name { color: var(--pg-text-secondary); }
+    .row-dim .job-tag { background: var(--pg-bg); color: var(--pg-text-secondary); border-color: var(--pg-border); }
+    /* 工资单详情 */
+    .salary-detail-section { margin-bottom: 20px; }
+    .salary-detail-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; color: var(--pg-text); }
+    /* 实发工资：一行公式 + 四张卡 */
+    .salary-formula { font-size: 20px; font-weight: 600; color: #1890ff; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .salary-formula .op { color: var(--pg-text-secondary); font-weight: 400; }
+    .salary-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .salary-card { border: 1px solid var(--pg-border); border-radius: 6px; padding: 10px 12px; }
+    .salary-card-label { font-size: 12px; color: var(--pg-text-secondary); }
+    .salary-card-value { font-size: 16px; font-weight: 600; margin-top: 4px; }
+    .salary-card-value.add { color: var(--pg-success); }
+    .salary-card-value.sub, .salary-card-value.exp { color: var(--pg-danger); }
+    /* 奖励 / 扣罚 / 支出：四列费用网格 */
+    .fee-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 24px; }
+    .fee-item { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--pg-border); font-size: 13px; }
+    .fee-item span { color: var(--pg-text-secondary); }
+    .fee-item b { font-weight: 600; color: var(--pg-text); }
+    .fee-item b.zero { font-weight: 400; color: var(--pg-text-secondary); }
+    /* 审批流 */
+    .approval-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .approval-table th, .approval-table td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--pg-border); }
+    .approval-table th { background: var(--pg-bg); color: var(--pg-text-secondary); font-weight: 600; }
+    .approval-actions { margin-top: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed, watch } = Vue;
+
+    SharedMenu.initPageLayout('yuesao-manage', {
+      title: '护理人员管理',
+      breadcrumb: '人员管理 / 护理人员'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">护理人员管理
+                <span class="head-hint">护理人员为全公司共享，不归属单一主体；一人可多岗，各岗位有独立档案</span>
+              </span>
+              <el-button type="primary" size="small" @click="handleAdd">
+                <el-icon><Plus /></el-icon> 新增护理人员
+              </el-button>
+            </div>
+            <div class="card-body">
+              <el-tabs v-model="mainTab">
+                <!-- 护理人员列表 -->
+                <el-tab-pane label="护理人员" name="staff">
+                  <div class="filter-bar">
+                    <el-input v-model="keyword" placeholder="姓名 / 手机号" clearable style="width: 220px">
+                      <template #prefix><el-icon><Search /></el-icon></template>
+                    </el-input>
+                    <el-select v-model="jobFilter" placeholder="岗位" clearable style="width: 130px">
+                      <el-option label="月嫂" value="月嫂"></el-option>
+                      <el-option label="育婴师" value="育婴师"></el-option>
+                      <el-option label="养老护工" value="养老护工"></el-option>
+                    </el-select>
+                    <el-select v-if="levelFilterOptions.length" v-model="levelFilter" placeholder="级别" clearable style="width: 110px">
+                      <el-option v-for="l in levelFilterOptions" :key="l" :label="l" :value="l"></el-option>
+                    </el-select>
+                    <el-select v-model="teacherFilter" placeholder="管理老师" clearable style="width: 140px">
+                      <el-option v-for="t in teacherOptions" :key="t" :label="t" :value="t"></el-option>
+                    </el-select>
+                    <el-select v-model="employmentFilter" placeholder="用工模式" clearable style="width: 130px">
+                      <el-option label="劳务合作" value="劳务合作"></el-option>
+                      <el-option label="员工制" value="员工制"></el-option>
+                    </el-select>
+                    <el-select v-if="employmentFilter === '劳务合作'" v-model="subFilter" placeholder="合作细分" clearable style="width: 120px">
+                      <el-option label="签约制" value="签约制"></el-option>
+                      <el-option label="合作制" value="合作制"></el-option>
+                    </el-select>
+                    <el-select v-model="statusFilter" placeholder="工作状态" clearable style="width: 150px">
+                      <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value"></el-option>
+                    </el-select>
+                  </div>
+
+                  <el-table :data="pagedData" style="width: 100%" :row-class-name="rowClassName">
+                    <el-table-column label="护理人员" min-width="200">
+                      <template #default="{ row }">
+                        <div class="ys-name">{{ row.name }}</div>
+                        <div class="ys-sub">{{ row.phone }}</div>
+                        <div class="job-tags">
+                          <span class="job-tag" v-for="t in jobLevelTags(row)" :key="t.job">{{ t.text }}</span>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="管理老师" min-width="140">
+                      <template #default="{ row }">
+                        <div class="teacher-line" v-for="(t, ti) in teacherLines(row, 'managerTeacher')" :key="ti">
+                          <span class="t-job" v-if="t.job">{{ t.job }} ·</span>
+                          <span :class="{ 't-job': t.empty }">{{ t.name }}</span>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="培训老师" min-width="140">
+                      <template #default="{ row }">
+                        <div class="teacher-line" v-for="(t, ti) in teacherLines(row, 'trainerTeacher')" :key="ti">
+                          <span class="t-job" v-if="t.job">{{ t.job }} ·</span>
+                          <span :class="{ 't-job': t.empty }">{{ t.name }}</span>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="用工模式" min-width="130">
+                      <template #default="{ row }">
+                        <div v-for="e in employmentTags(row)" :key="e.text" style="line-height:22px">
+                          <el-tag :type="e.type" effect="light" size="small" :disable-transitions="true">{{ e.text }}</el-tag>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="工作状态" min-width="110">
+                      <template #default="{ row }">
+                        <el-tag :type="statusType(row.status)" effect="light" :disable-transitions="true">{{ row.status }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="80" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="goDetail(row)">详情</el-button>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">还没有护理人员，点击右上角「新增护理人员」录入第一位</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="currentPage"
+                      :page-size="pageSize"
+                      :total="filteredData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+
+                <!-- 工资单管理 -->
+                <el-tab-pane label="工资单管理" name="salary">
+                  <div class="filter-bar">
+                    <el-input v-model="salaryKeyword" placeholder="护理人员姓名 / 手机号" clearable style="width: 200px">
+                      <template #prefix><el-icon><Search /></el-icon></template>
+                    </el-input>
+                    <el-select v-model="salaryJobFilter" placeholder="岗位" clearable style="width: 130px">
+                      <el-option label="月嫂" value="月嫂"></el-option>
+                      <el-option label="育婴师" value="育婴师"></el-option>
+                      <el-option label="养老护工" value="养老护工"></el-option>
+                    </el-select>
+                    <el-select v-model="salaryEmploymentFilter" placeholder="用工模式" clearable style="width: 130px">
+                      <el-option label="劳务合作" value="劳务合作"></el-option>
+                      <el-option label="员工制" value="员工制"></el-option>
+                    </el-select>
+                    <el-select v-model="salaryMonthFilter" placeholder="结算期数" clearable style="width: 160px">
+                      <el-option label="20260918" value="20260918"></el-option>
+                      <el-option label="20260928" value="20260928"></el-option>
+                      <el-option label="20260818" value="20260818"></el-option>
+                      <el-option label="20260828" value="20260828"></el-option>
+                      <el-option label="20260718" value="20260718"></el-option>
+                      <el-option label="20260728" value="20260728"></el-option>
+                    </el-select>
+                    <el-select v-model="salaryStatusFilter" placeholder="审核状态" clearable style="width: 130px">
+                      <el-option label="审批中" value="pending"></el-option>
+                      <el-option label="已通过" value="settled"></el-option>
+                      <el-option label="已拒绝" value="rejected"></el-option>
+                    </el-select>
+                    <el-select v-model="salarySplitStatusFilter" placeholder="分账状态" clearable style="width: 130px">
+                      <el-option label="待分账" value="待分账"></el-option>
+                      <el-option label="已分账" value="已分账"></el-option>
+                      <el-option label="分账失败" value="分账失败"></el-option>
+                      <el-option label="不参与分账" value="不参与分账"></el-option>
+                    </el-select>
+                    <el-input v-model="salaryOrderFilter" placeholder="订单号" clearable style="width: 140px"></el-input>
+                  </div>
+
+                  <el-table :data="pagedSalaryData" style="width: 100%" @selection-change="handleSalarySelectionChange">
+                    <el-table-column type="selection" width="55"></el-table-column>
+                    <el-table-column label="工资单号" min-width="140">
+                      <template #default="{ row }">
+                        <span style="font-family: monospace; font-size: 13px;">{{ row.code }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="订单号" min-width="140">
+                      <template #default="{ row }">
+                        <span style="font-family: monospace; font-size: 13px;">{{ row.items[0]?.orderNo || '-' }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="护理人员" min-width="150">
+                      <template #default="{ row }">
+                        <div style="font-weight: 600;">{{ row.staffName }}</div>
+                        <div style="font-size: 12px; color: var(--pg-text-secondary);">{{ row.staffPhone }}</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="岗位" min-width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" type="primary">{{ row.job }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="用工模式" min-width="120">
+                      <template #default="{ row }">
+                        <el-tag :type="salaryEmploymentText(row).indexOf('劳务合作') === 0 ? 'warning' : 'info'" effect="light">{{ salaryEmploymentText(row) }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="结算期数" min-width="140">
+                      <template #default="{ row }">{{ row.period }}</template>
+                    </el-table-column>
+                    <el-table-column label="服务天数" min-width="100" align="center">
+                      <template #default="{ row }">{{ row.days }}天</template>
+                    </el-table-column>
+                    <el-table-column label="实发金额" min-width="110" align="right">
+                      <template #default="{ row }">
+                        <span style="color: var(--pg-success); font-weight: 600;">{{ money(row.actualAmount) }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="审核状态" min-width="170">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="salaryStageType(row)" effect="light" :disable-transitions="true">{{ salaryStageText(row) }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <!-- 新增：分账状态列 -->
+                    <el-table-column label="分账状态" min-width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="splitStatusType(row.splitStatus)" effect="light">{{ row.splitStatus }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="190" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="viewSalaryDetail(row)">详情</el-button>
+                        <el-button v-if="row.status === 'pending'" link type="success" @click="settleSalary(row)">审核</el-button>
+                        <el-button v-if="row.status === 'pending'" size="small" link type="danger" @click="rejectSalary(row)">拒绝</el-button>
+                        <el-button v-if="row.status === 'settled' && row.employment === '劳务合作' && row.splitStatus === '待分账'" link type="primary" @click="splitSalary(row)">执行分账</el-button>
+                        <el-button v-if="row.status === 'settled' && row.employment === '劳务合作' && row.splitStatus === '分账失败'" link type="danger" @click="splitSalary(row)">重新发起</el-button>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">暂无工资单</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="salaryCurrentPage"
+                      :page-size="salaryPageSize"
+                      :total="filteredSalaryData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </div>
+
+          <!-- 新增护理人员：只建必填档，其余字段在详情页就地完善 -->
+          <el-dialog v-model="dialogVisible" title="新增护理人员" width="560px">
+            <el-form :model="form" label-width="110px">
+              <el-divider content-position="left">身份信息（跨岗位唯一）</el-divider>
+              <div class="form-grid">
+                <el-form-item label="姓名" required>
+                  <el-input v-model="form.name" placeholder="护理人员姓名"></el-input>
+                </el-form-item>
+                <el-form-item label="性别" required>
+                  <el-radio-group v-model="form.gender">
+                    <el-radio value="女">女</el-radio>
+                    <el-radio value="男">男</el-radio>
+                  </el-radio-group>
+                </el-form-item>
+                <el-form-item label="手机号" class="grid-span-2" required>
+                  <el-input v-model="form.phone" placeholder="11 位手机号" maxlength="11"></el-input>
+                  <div class="field-hint">护理线索佣金的关联键，全站不可与他人重复</div>
+                </el-form-item>
+              </div>
+
+              <el-divider content-position="left">岗位</el-divider>
+              <el-form-item label="岗位" required>
+                <el-checkbox-group v-model="form.jobs">
+                  <el-checkbox v-for="j in jobOptions" :key="j" :value="j">{{ j }}</el-checkbox>
+                </el-checkbox-group>
+                <div class="field-hint">可多选；建档后在详情页分别完善每个岗位的档案</div>
+              </el-form-item>
+              <div class="field-hint" style="margin-left:110px">证件信息、出生日期、用工模式、现住址、婚姻与生育、收款与发薪、入职与来源等信息，建档后在详情页补全。</div>
+            </el-form>
+            <template #footer>
+              <el-button @click="dialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveData">建档并完善档案</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 工资单详情：实发工资 + 基础信息 + 奖励 / 扣罚 / 支出 -->
+          <el-dialog v-model="salaryDetailVisible" :title="'工资单详情 · ' + currentSalary.period + ' · ' + currentSalary.job" width="860px">
+            <div class="salary-detail-section">
+              <div class="salary-detail-title">实发工资</div>
+              <div class="salary-formula">
+                <span>{{ money(salaryActual) }}</span>
+                <span class="op">=</span>
+                <span>{{ money(currentSalary.amount) }}</span>
+                <span class="op">+</span>
+                <span>{{ money(rewardTotal) }}</span>
+                <span class="op">-</span>
+                <span>{{ money(currentSalary.totalDeductions) }}</span>
+                <span class="op">-</span>
+                <span>{{ money(expenseTotal) }}</span>
+              </div>
+              <div class="salary-cards">
+                <div class="salary-card"><div class="salary-card-label">基础工资</div><div class="salary-card-value">{{ money(currentSalary.amount) }}</div></div>
+                <div class="salary-card"><div class="salary-card-label">奖励</div><div class="salary-card-value add">+ {{ money(rewardTotal) }}</div></div>
+                <div class="salary-card"><div class="salary-card-label">扣罚</div><div class="salary-card-value sub">- {{ money(currentSalary.totalDeductions) }}</div></div>
+                <div class="salary-card"><div class="salary-card-label">支出</div><div class="salary-card-value exp">- {{ money(expenseTotal) }}</div></div>
+              </div>
+            </div>
+
+            <div class="salary-detail-section">
+              <div class="salary-detail-title">基础信息</div>
+              <el-descriptions :column="4" border size="small">
+                <el-descriptions-item label="工资期数">{{ currentSalary.period }}</el-descriptions-item>
+                <el-descriptions-item label="护理人员">{{ currentSalary.staffName }}</el-descriptions-item>
+                <el-descriptions-item label="服务订单">{{ salaryInfo.orderNo }}</el-descriptions-item>
+                <el-descriptions-item label="工资流水号"><span style="font-family:monospace">{{ currentSalary.code }}</span></el-descriptions-item>
+                <el-descriptions-item label="服务阶段">{{ salaryInfo.orderStatus }}</el-descriptions-item>
+                <el-descriptions-item label="订单套餐">{{ salaryInfo.pkg }}</el-descriptions-item>
+                <el-descriptions-item label="套餐等级">{{ salaryInfo.pkgLevel }}</el-descriptions-item>
+                <el-descriptions-item label="薪资等级">{{ salaryInfo.salaryLevel }}</el-descriptions-item>
+                <el-descriptions-item label="客户姓名">{{ salaryInfo.customer }}</el-descriptions-item>
+                <el-descriptions-item label="客户编号">{{ salaryInfo.customerId }}</el-descriptions-item>
+                <el-descriptions-item label="本期计薪时长">{{ salaryInfo.hours }} 小时</el-descriptions-item>
+                <el-descriptions-item label="本期请假时长">0 小时</el-descriptions-item>
+                <el-descriptions-item label="基础工资">{{ money(currentSalary.amount) }}</el-descriptions-item>
+                <el-descriptions-item label="时薪">{{ salaryInfo.hourly }}</el-descriptions-item>
+                <el-descriptions-item label="上户时间">{{ salaryInfo.startAt }}</el-descriptions-item>
+                <el-descriptions-item label="下户时间">{{ salaryInfo.endAt }}</el-descriptions-item>
+                <el-descriptions-item label="工资周期">订单满 {{ currentSalary.days }} 天</el-descriptions-item>
+                <el-descriptions-item label="专属客服">{{ salaryInfo.consultant }}</el-descriptions-item>
+                <el-descriptions-item label="管理老师">{{ salaryInfo.managerTeacher }}</el-descriptions-item>
+                <el-descriptions-item label="创建时间">{{ salaryInfo.createdAt }}</el-descriptions-item>
+                <el-descriptions-item label="计薪起始日" :span="2">{{ salaryInfo.startAt }}</el-descriptions-item>
+                <el-descriptions-item label="计薪截止日" :span="2">{{ salaryInfo.endAt }}</el-descriptions-item>
+                <el-descriptions-item label="审核状态">{{ salaryStatusText[currentSalary.status] }}</el-descriptions-item>
+                <el-descriptions-item label="分账状态">{{ currentSalary.splitStatus }}</el-descriptions-item>
+                <el-descriptions-item label="结算时间" :span="2">{{ currentSalary.settleTime || '—' }}</el-descriptions-item>
+              </el-descriptions>
+            </div>
+
+            <div class="salary-detail-section">
+              <div class="salary-detail-title">奖励</div>
+              <div class="fee-grid">
+                <div class="fee-item" v-for="f in rewardItems" :key="f.label"><span>{{ f.label }}</span><b :class="{ zero: !f.value }">{{ money(f.value) }}</b></div>
+              </div>
+            </div>
+
+            <div class="salary-detail-section">
+              <div class="salary-detail-title">扣罚</div>
+              <div class="fee-grid">
+                <div class="fee-item" v-for="f in deductionItems" :key="f.label"><span>{{ f.label }}</span><b :class="{ zero: !f.value }">{{ money(f.value) }}</b></div>
+              </div>
+            </div>
+
+            <div class="salary-detail-section">
+              <div class="salary-detail-title">支出</div>
+              <div class="fee-grid">
+                <div class="fee-item" v-for="f in expenseItems" :key="f.label"><span>{{ f.label }}</span><b :class="{ zero: !f.value }">{{ money(f.value) }}</b></div>
+              </div>
+            </div>
+
+            <div class="salary-detail-section">
+              <div class="salary-detail-title">审批流</div>
+              <table class="approval-table">
+                <thead><tr><th>节点</th><th>处理人</th><th>状态</th><th>时间</th><th>意见</th></tr></thead>
+                <tbody>
+                  <tr v-for="n in approvalRows" :key="n.key">
+                    <td>{{ n.name }}</td>
+                    <td>{{ n.actor }}</td>
+                    <td><el-tag size="small" :type="n.type" effect="light" :disable-transitions="true">{{ n.statusText }}</el-tag></td>
+                    <td>{{ n.time }}</td>
+                    <td>{{ n.comment || '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="approval-actions" v-if="canApprove">
+                <el-button type="primary" size="small" @click="approveNext">{{ currentStage && currentStage.key === 'confirm' ? '模拟月嫂确认' : '通过' }}</el-button>
+                <el-button type="danger" size="small" plain @click="rejectCurrent">驳回</el-button>
+                <span v-if="currentStage && currentStage.key === 'confirm'" class="field-hint" style="display:inline;margin-left:8px">小程序限时确认，超时未点视为通过</span>
+              </div>
+              <div class="approval-actions" v-if="currentSalary.status === 'rejected'">
+                <el-button type="primary" size="small" @click="backToFirst">退回薪酬初审重走</el-button>
+                <span class="field-hint" style="display:inline;margin-left:8px">{{ currentSalary.rejectReason }}</span>
+              </div>
+            </div>
+
+            <template #footer>
+              <el-button @click="salaryDetailVisible = false">关闭</el-button>
+              <el-button type="primary" @click="downloadSalary(currentSalary)">下载工资单PDF</el-button>
+            </template>
+          </el-dialog>
+
+        </div>
+      `,
+      setup() {
+        // 主 Tab
+        const mainTab = ref('staff');
+        
+        // 护理人员数据 = 全站唯一可信源 shared-data.js 的 STAFF（档案页只做会话内编辑，不回写源）
+        const tableData = ref(SharedData.staffList());
+
+        // 护理人员筛选
+        const keyword = ref('');
+        const jobFilter = ref('');
+        const levelFilter = ref('');
+        const teacherFilter = ref('');
+        const employmentFilter = ref('');
+        const statusFilter = ref('');
+        // 级别跟岗位走：只有配了等级的岗位（目前是月嫂 Y3~Y7）才有级别可筛，选别的岗位这个下拉就收起
+        const levelFilterOptions = computed(() => SharedData.JOB_LEVELS[jobFilter.value] || []);
+        watch(jobFilter, () => { levelFilter.value = ''; });
+        // 合作细分筛选只在用工模式选了劳务合作时出现（细分是人级字段，跟岗位无关）
+        const subFilter = ref('');
+        watch(employmentFilter, () => { subFilter.value = ''; });
+        // 管理老师候选从档案实时汇总，不另存一份
+        const teacherOptions = computed(() => [...new Set(tableData.value
+          .flatMap(s => (s.jobs || []).map(j => (s.profiles?.[j] || {}).managerTeacher).filter(Boolean)))].sort());
+        // 工作状态标签配色（与详情页保持一致）
+        const statusType = (s) => ({ '在册': 'success', '培训中': 'warning', '待培训': 'info', '停单': 'danger', '长期锁档': 'primary', '离职': 'info' }[s] || 'info');
+        // 用工模式跟岗位走：同一个人不同岗位可能不同，逐岗并列成小标签
+        const employmentOf = (row, job) => (row.profiles?.[job]?.employment || row.employment || '');
+        const employmentValues = (row) => [...new Set((row.jobs || []).map(j => employmentOf(row, j)).filter(Boolean))];
+        const employmentTags = (row) => {
+          // 劳务合作带细分后缀（签约制 / 合作制），员工制不带
+          const withSub = (emp) => (emp === '劳务合作' && row.employmentSub) ? emp + ' · ' + row.employmentSub : emp;
+          const vals = (row.jobs || []).map(j => ({ job: j, emp: withSub(employmentOf(row, j)) })).filter(x => x.emp);
+          const type = (e) => e.indexOf('劳务合作') === 0 ? 'warning' : 'info';
+          if (!vals.length) return [{ text: '未设置', type: 'info' }];
+          const uniq = [...new Set(vals.map(x => x.emp))];
+          if (uniq.length === 1) return [{ text: uniq[0], type: type(uniq[0]) }];
+          return vals.map(x => ({ text: x.job + '·' + x.emp, type: type(x.emp) }));
+        };
+        // 岗位标签＝「岗位 · 当前级别」，与档案详情顶部、排期表同一口径；没配等级的岗位只显示岗位名
+        const jobLevelTags = (row) => (row.jobs || []).map(j => {
+          const lv = (row.profiles?.[j] || {}).serviceLevel || '';
+          return { job: j, text: j + (lv ? ' · ' + lv : '') };
+        });
+        // 老师跟岗位走：各岗位同值只显示一个名字，异值逐行「岗位 · 老师」
+        const teacherLines = (row, key) => {
+          const pairs = (row.jobs || []).map(j => ({ job: j, name: (row.profiles?.[j] || {})[key] || '' })).filter(x => x.name);
+          if (!pairs.length) return [{ job: '', name: '—', empty: true }];
+          const uniq = [...new Set(pairs.map(p => p.name))];
+          return uniq.length === 1 ? [{ job: '', name: uniq[0] }] : pairs;
+        };
+        const currentPage = ref(1);
+        const pageSize = 10;
+
+        const filteredData = computed(() => tableData.value.filter(item => {
+          const kw = keyword.value.trim().toLowerCase();
+          const matchKw = !kw || item.name.toLowerCase().includes(kw) || item.phone.includes(kw);
+          const matchJob = !jobFilter.value || item.jobs.includes(jobFilter.value);
+          const matchLevel = !levelFilter.value || (item.jobs || []).some(j => (item.profiles?.[j] || {}).serviceLevel === levelFilter.value);
+          const matchTeacher = !teacherFilter.value || (item.jobs || []).some(j => (item.profiles?.[j] || {}).managerTeacher === teacherFilter.value);
+          const matchEmployment = !employmentFilter.value || employmentValues(item).includes(employmentFilter.value);
+          const matchSub = !subFilter.value || item.employmentSub === subFilter.value;
+          const matchStatus = !statusFilter.value || item.status === statusFilter.value;
+          return matchKw && matchJob && matchLevel && matchTeacher && matchEmployment && matchSub && matchStatus;
+        }));
+
+        // 默认排序：能派单的在前（在册→培训中→待培训→长期锁档），离职沉底；同状态按建档时间倒序
+        const STATUS_ORDER = { '在册': 0, '培训中': 1, '待培训': 2, '长期锁档': 3, '离职': 4 };
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return [...filteredData.value].sort((a, b) => {
+            const d = (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9);
+            if (d) return d;
+            return String(b.archiveCreatedAt || '').localeCompare(String(a.archiveCreatedAt || ''));
+          }).slice(start, start + pageSize);
+        });
+        // 离职是终态：整行置灰，只留查看
+        const rowClassName = ({ row }) => row.status === '离职' ? 'row-dim' : '';
+
+        // 工资单数据
+        // 工资单数据 = 全站唯一可信源 shared-data.js 的 SALARIES
+        const salaryData = ref(SharedData.salaryList());
+
+        // 工资单筛选
+        const salaryKeyword = ref('');
+        const salaryJobFilter = ref('');
+        const salaryEmploymentFilter = ref('');
+        const salaryMonthFilter = ref('');
+        const salaryStatusFilter = ref('');
+        const salarySplitStatusFilter = ref('');
+        const salaryOrderFilter = ref('');
+        const salaryCurrentPage = ref(1);
+        const salaryPageSize = 10;
+        const selectedSalaryRows = ref([]);
+
+        const filteredSalaryData = computed(() => salaryData.value.filter(item => {
+          const kw = salaryKeyword.value.trim();
+          const matchKw = !kw || item.staffName.includes(kw) || item.staffPhone.includes(kw);
+          const matchJob = !salaryJobFilter.value || item.job === salaryJobFilter.value;
+          const matchEmployment = !salaryEmploymentFilter.value || item.employment === salaryEmploymentFilter.value;
+          const matchMonth = !salaryMonthFilter.value || item.period === salaryMonthFilter.value;
+          const matchStatus = !salaryStatusFilter.value || item.status === salaryStatusFilter.value;
+          const matchSplitStatus = !salarySplitStatusFilter.value || item.splitStatus === salarySplitStatusFilter.value;
+          const orderNo = salaryOrderFilter.value.trim();
+          const matchOrder = !orderNo || (item.items && item.items.some(i => i.orderNo.includes(orderNo)));
+          return matchKw && matchJob && matchEmployment && matchMonth && matchStatus && matchSplitStatus && matchOrder;
+        }));
+
+        const pagedSalaryData = computed(() => {
+          const start = (salaryCurrentPage.value - 1) * salaryPageSize;
+          return filteredSalaryData.value.slice(start, start + salaryPageSize);
+        });
+
+        const salaryStatusText = {
+          pending: '审批中',
+          settled: '已通过',
+          rejected: '已拒绝'
+        };
+
+        // 可用结算期数（从工资单数据提取）
+        const availablePeriods = computed(() => [...new Set(salaryData.value.map(s => s.period))]);
+
+        // 分账状态类型
+        const splitStatusType = (s) => ({
+          '已分账': 'success',
+          '待分账': 'warning',
+          '分账失败': 'danger',
+          '不参与分账': 'info'
+        }[s] || 'info');
+        // 工资单上的用工模式带细分后缀：细分在人级档案，按姓名回查
+        const salaryEmploymentText = (row) => {
+          const emp = row.employment || '';
+          if (emp !== '劳务合作') return emp || '未设置';
+          const st = SharedData.staffByName(row.staffName);
+          return st && st.employmentSub ? emp + ' · ' + st.employmentSub : emp;
+        };
+
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+
+        // 档案字段字典与枚举统一取自 shared-data.js（STAFF_FIELDS），本页不再另存一份
+        const F = SharedData.STAFF_FIELDS;
+        const jobOptions = F.jobs;
+        const statusOptions = F.statuses;
+
+        // 新增护理人员（只建必填档；其余字段与岗位档案在详情页就地完善）
+        const dialogVisible = ref(false);
+        const emptyForm = () => ({ 
+          name: '', gender: '女', birthDate: '', zodiac: '', constellation: '', nativePlace: '', ethnicity: '', education: '',
+          marital: '', fertility: '', childrenCount: 0, phone: '', idType: '身份证', idNumber: '', idUntil: '', idFront: '', idBack: '',
+          address: '', avatar: '',
+          jobs: [], employment: '', status: '在册', statusChangedAt: '', archiveCreatedAt: '', area: '', employmentNote: '',
+          emergencyContact: '', emergencyPhone: '', emergencyRelation: '', smoke: false, petFear: '不怕', driving: '',
+          languages: [], cuisines: [], bio: '', bioTags: [], lifePhotos: [], workHistory: [],
+          bankName: '', bankCard: '', walletOpened: false, payeeName: '', salaryByProxy: false, payeeIdNumber: '', payeePhone: '', payeeIdFront: '', payeeIdBack: '', delegateFile: '',
+          hireDate: '', hireChannel: '', referrerName: ''
+        });
+        const form = ref(emptyForm());
+
+        const handleAdd = () => {
+          form.value = emptyForm();
+          dialogVisible.value = true;
+        };
+
+        const saveData = () => {
+          const name = form.value.name.trim();
+          const phone = form.value.phone.trim();
+          if (!name) { ElementPlus.ElMessage.warning('请填写护理人员姓名'); return; }
+          if (!phone) { ElementPlus.ElMessage.warning('请填写手机号'); return; }
+          if (!form.value.jobs.length) { ElementPlus.ElMessage.warning('请选择岗位'); return; }
+          // 手机号是护理线索佣金（累计满 26 天）的关联键，全站必须唯一
+          const dup = tableData.value.find(item => item.phone === phone);
+          if (dup) { ElementPlus.ElMessage.warning('手机号与护理人员「' + dup.name + '」重复，线索佣金将无法匹配'); return; }
+
+          const newId = SharedData.nextStaffId();
+          const profiles = {};
+          form.value.jobs.forEach(job => { profiles[job] = SharedData.emptyStaffProfile(); });
+          // 档案创建时间＝建档当天，建档后不再可改；其余人级字段在详情页完善
+          const created = { ...form.value, id: newId, code: SharedData.nextStaffCode(), name, phone, profiles, archiveCreatedAt: new Date().toISOString().slice(0, 10) };
+          // 属相 / 星座按出生日期自动带出（可在详情页改）
+          created.zodiac = created.zodiac || SharedData.zodiacOf(created.birthDate);
+          created.constellation = created.constellation || SharedData.constellationOf(created.birthDate);
+          // 建档回写唯一可信源，详情页与排期表/合同候选才能读到这位新人
+          SharedData.upsertStaff(created);
+          tableData.value.push(created);
+          dialogVisible.value = false;
+          ElementPlus.ElMessage.success('已建档「' + name + '」，正在打开档案详情完善岗位信息');
+          setTimeout(() => { location.href = 'yuesao-detail.html#staffId=' + newId + '&edit=1'; }, 700);
+        };
+
+        // 详情 = 独立页（内容多，抽屉放不下）；编辑也在详情页就地完成
+        const goDetail = (row) => {
+          location.href = 'yuesao-detail.html#staffId=' + row.id;
+        };
+
+        // 工资单操作
+        const salaryDetailVisible = ref(false);
+        const currentSalary = ref({});
+        
+        const viewSalaryDetail = (salary) => {
+          currentSalary.value = salary;
+          salaryDetailVisible.value = true;
+        };
+
+        // 工资单详情的派生信息：订单 / 客户 / 人员岗位档案
+        const salaryInfo = computed(() => {
+          const s = currentSalary.value || {};
+          const item = (s.items && s.items[0]) || {};
+          const order = SharedData.orders().find(o => o.orderNo === item.orderNo) || null;
+          const cust = order ? SharedData.getCustomerByName(order.customer) : null;
+          const staff = SharedData.staffByName(s.staffName) || null;
+          const profile = (staff && staff.profiles && staff.profiles[s.job]) || {};
+          const schedule = (order && order.schedule && order.schedule.period) || '';
+          const parts = schedule ? schedule.split(' ~ ') : [];
+          const hours = (s.days || 0) * 24;
+          const pkgLevel = order && order.pkg ? ((order.pkg.match(/([YS]\d)/) || [])[1] || '') : '';
+          return {
+            orderNo: item.orderNo || '—',
+            orderStatus: order ? order.status : '—',
+            pkg: order ? order.pkg : '—',
+            pkgLevel: pkgLevel || '—',
+            salaryLevel: profile.serviceLevel || '—',
+            customer: cust ? cust.name : (item.customer || '—'),
+            customerId: cust ? String(cust.id) : '—',
+            hours,
+            hourly: hours ? ((s.amount || 0) / hours).toFixed(2) + ' 元/时' : '—',
+            startAt: (order && order.startDate) ? order.startDate + ' 08:00' : (parts[0] || '—'),
+            endAt: parts[1] || '—',
+            consultant: cust ? (cust.consultant || '—') : '—',
+            managerTeacher: profile.managerTeacher || '—',
+            createdAt: order ? order.createdAt : '—'
+          };
+        });
+
+        // 奖励 / 扣罚 / 支出明细（缺省记 0）
+        const rewardItems = computed(() => {
+          const r = currentSalary.value.rewards || {};
+          return [
+            { label: '绩效奖励', value: r.performance || 0 }, { label: '荣誉奖励', value: r.honor || 0 },
+            { label: '多胎奖励', value: r.multiple || 0 }, { label: '辅导奖励', value: r.coach || 0 },
+            { label: '工龄奖励', value: r.seniority || 0 }, { label: '车补', value: r.transport || 0 },
+            { label: '转介绍奖励', value: r.referral || 0 }, { label: '好评奖', value: r.praise || 0 },
+            { label: '证书奖励', value: r.cert || 0 }, { label: '其他奖励/补贴', value: r.other || 0 },
+            { label: '节假日福利', value: r.holiday || 0 }, { label: '年度贡献奖励', value: r.annual || 0 }
+          ];
+        });
+        const deductionItems = computed(() => {
+          const d = currentSalary.value.deductions || {};
+          return [
+            { label: '迟到', value: d.late || 0 }, { label: '旷工', value: d.absent || 0 },
+            { label: '客户投诉', value: d.complaint || 0 }, { label: '服务质量', value: d.service || 0 },
+            { label: '安全违规', value: d.safety || 0 }, { label: '降级', value: d.demotion || 0 },
+            { label: '请假扣款', value: d.leave || 0 }, { label: '其他', value: d.other || 0 }
+          ];
+        });
+        const expenseItems = computed(() => {
+          const e = currentSalary.value.expenses || {};
+          return [
+            { label: '水电费', value: e.utility || 0 }, { label: '餐费', value: e.meal || 0 },
+            { label: '考证/学费', value: e.training || 0 }, { label: '信用保证金', value: e.deposit || 0 },
+            { label: '个税', value: e.tax || 0 }, { label: '社保', value: e.social || 0 },
+            { label: '快递', value: e.express || 0 }, { label: '只照护宝妈', value: e.babyOnly || 0 },
+            { label: '其他扣除', value: e.other || 0 }
+          ];
+        });
+        const rewardTotal = computed(() => rewardItems.value.reduce((a, b) => a + b.value, 0));
+        const expenseTotal = computed(() => expenseItems.value.reduce((a, b) => a + b.value, 0));
+        const salaryActual = computed(() => (currentSalary.value.amount || 0) + rewardTotal.value - (currentSalary.value.totalDeductions || 0) - expenseTotal.value);
+
+        // 审批流：专属客服 + 运营（并行）→ 薪酬初审 → 月嫂确认（小程序限时）→ 薪酬复核（有调整才走）→ 财务审核
+        const APPROVAL_STAGES = [
+          { key: 'service', short: '服务事实审核', index: '1-2' },
+          { key: 'first', short: '薪酬初审', index: '3' },
+          { key: 'confirm', short: '月嫂确认', index: '4' },
+          { key: 'review', short: '薪酬复核', index: '5' },
+          { key: 'finance', short: '财务审核', index: '6' }
+        ];
+        const hasAdjustment = computed(() => {
+          const s = currentSalary.value || {};
+          const sum = (o) => Object.values(o || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+          return sum(s.rewards) > 0 || sum(s.expenses) > 0 || sum(s.deductions) > 0;
+        });
+        const approvalRows = computed(() => {
+          const s = currentSalary.value || {};
+          const settled = s.status === 'settled';
+          const rejected = s.status === 'rejected';
+          const stage = s.approvalStage || 0;
+          const base = s.settleTime ? new Date(String(s.settleTime).replace(' ', 'T')) : null;
+          // 本地时间格式化（toISOString 会按 UTC 偏 8 小时）
+          const fmt = (d) => {
+            if (isNaN(d)) return '—';
+            const p = (n) => String(n).padStart(2, '0');
+            return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+          };
+          const nodes = [
+            { key: 'cs', name: '专属客服审核', stage: 0, actor: '专属客服' },
+            { key: 'ops', name: '月嫂老师（运营）审核', stage: 0, actor: '运营老师' },
+            { key: 'first', name: '薪酬初审', stage: 1, actor: '薪酬专员' },
+            { key: 'confirm', name: '月嫂确认（小程序 · 限时）', stage: 2, actor: s.staffName || '月嫂' },
+            { key: 'review', name: '薪酬复核（有调整才走）', stage: 3, actor: '薪酬主管' },
+            { key: 'finance', name: '财务审核', stage: 4, actor: '财务部' }
+          ];
+          const MAP = {
+            passed: { text: '已通过', type: 'success' },
+            pending: { text: '待处理', type: 'warning' },
+            waiting: { text: '未开始', type: 'info' },
+            rejected: { text: '已驳回', type: 'danger' },
+            skipped: { text: '免复核', type: 'info' }
+          };
+          return nodes.map((n, i) => {
+            let st;
+            if (n.key === 'review' && !hasAdjustment.value) st = (settled || stage > n.stage) ? 'skipped' : 'skipped';
+            else if (settled || stage > n.stage) st = 'passed';
+            else if (stage === n.stage) st = 'pending';
+            else st = 'waiting';
+            if (rejected && s.rejectStage === n.stage) st = 'rejected';
+            const passed = st === 'passed';
+            return {
+              key: n.key, name: n.name,
+              actor: passed ? n.actor : (st === 'skipped' ? '—' : '—'),
+              time: passed && base ? fmt(new Date(base.getTime() - (5 - i) * 3 * 3600000)) : '—',
+              comment: st === 'rejected' ? (s.rejectReason || '') : '',
+              status: st, statusText: MAP[st].text, type: MAP[st].type
+            };
+          });
+        });
+        const currentStage = computed(() => APPROVAL_STAGES[(currentSalary.value || {}).approvalStage || 0] || null);
+        const canApprove = computed(() => !!currentSalary.value && currentSalary.value.status === 'pending');
+        const approveNext = () => {
+          const s = currentSalary.value;
+          if (!s || s.status !== 'pending') return;
+          const passed = APPROVAL_STAGES[s.approvalStage || 0];
+          let next = (s.approvalStage || 0) + 1;
+          if (APPROVAL_STAGES[next] && APPROVAL_STAGES[next].key === 'review' && !hasAdjustment.value) next += 1;
+          if (next >= APPROVAL_STAGES.length) {
+            s.approvalStage = APPROVAL_STAGES.length;
+            s.status = 'settled';
+            const now = new Date();
+            const p = (n) => String(n).padStart(2, '0');
+            s.settleTime = now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()) + ' ' + p(now.getHours()) + ':' + p(now.getMinutes());
+            s.splitStatus = s.employment === '劳务合作' ? '待分账' : '不参与分账';
+            ElementPlus.ElMessage.success('审批完成，工资单已通过');
+          } else {
+            s.approvalStage = next;
+            ElementPlus.ElMessage.success('「' + passed.short + '」已通过');
+          }
+        };
+        const rejectCurrent = () => {
+          const s = currentSalary.value;
+          if (!s || s.status !== 'pending') return;
+          ElementPlus.ElMessageBox.prompt('填写驳回原因（驳回后回到薪酬初审）', '驳回 · ' + (currentStage.value ? currentStage.value.short : ''), {
+            inputPlaceholder: '如：服务天数与上户记录不一致',
+            confirmButtonText: '驳回', cancelButtonText: '取消', type: 'warning'
+          }).then(({ value }) => {
+            s.rejectStage = s.approvalStage || 0;
+            s.rejectReason = String(value || '').trim() || '未填写原因';
+            s.status = 'rejected';
+            ElementPlus.ElMessage.success('已驳回，等待退回薪酬初审');
+          }).catch(() => {});
+        };
+        const backToFirst = () => {
+          const s = currentSalary.value;
+          if (!s || s.status !== 'rejected') return;
+          s.status = 'pending';
+          s.approvalStage = 1;
+          s.rejectStage = null;
+          s.rejectReason = '';
+          ElementPlus.ElMessage.success('已退回薪酬初审');
+        };
+        const salaryStageText = (row) => {
+          if (row.status === 'settled') return '已通过';
+          if (row.status === 'rejected') return '已驳回';
+          const st = APPROVAL_STAGES[row.approvalStage || 0];
+          return '审批中 · ' + (st ? st.short : '') + '（' + (st ? st.index : '') + '/6）';
+        };
+        const salaryStageType = (row) => row.status === 'settled' ? 'success' : (row.status === 'rejected' ? 'danger' : 'warning');
+
+        // 支持 #salaryNo= / ?salaryNo= 深链：切到工资单管理页签并打开对应单据
+        (function checkOpenSalary() {
+          const target = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('salaryNo')
+            || new URLSearchParams(window.location.search).get('salaryNo');
+          if (!target) return;
+          const row = salaryData.value.find(s => s.code === target);
+          if (row) {
+            mainTab.value = 'salary';
+            viewSalaryDetail(row);
+          } else {
+            ElementPlus.ElMessage.info('工资单 ' + target + ' 无原型记录（原型演示数据）');
+          }
+        })();
+        
+        const downloadSalary = (salary) => {
+          ElementPlus.ElMessage.success('已下载工资单：' + salary.period + ' · ' + salary.job);
+        };
+
+        const settleSalary = (row) => {
+          row.status = 'settled';
+          row.settleTime = new Date().toLocaleString();
+          // 审核通过联动：劳务合作工资单进入待分账（在本页执行分账）；员工制保持不参与分账
+          if (row.employment === '劳务合作') row.splitStatus = '待分账';
+          ElementPlus.ElMessage.success('审核已通过：' + row.staffName + ' · ' + row.period + ' · ' + row.job);
+        };
+
+        const splitSalary = (row) => {
+          row.splitStatus = '已分账';
+          ElementPlus.ElMessage.success('分账已完成：' + row.staffName + ' · ' + row.period + ' · ' + row.job);
+        };
+
+        const handleSalarySelectionChange = (rows) => {
+          selectedSalaryRows.value = rows;
+        };
+
+        const rejectSalary = (row) => {
+          row.status = 'rejected';
+          ElementPlus.ElMessage.success('已拒绝该工资单审核申请');
+        };
+
+        return {
+          mainTab,
+          tableData, keyword, jobFilter, levelFilter, teacherFilter, employmentFilter, subFilter, statusFilter, statusOptions, statusType,
+          levelFilterOptions, teacherOptions, jobLevelTags, teacherLines, employmentTags, rowClassName,
+          currentPage, pageSize, filteredData, pagedData,
+          dialogVisible, form, handleAdd, saveData, jobOptions,
+          goDetail,
+          salaryData, salaryKeyword, salaryJobFilter, salaryEmploymentFilter, salaryMonthFilter, salaryStatusFilter, salarySplitStatusFilter, salaryOrderFilter, salaryEmploymentText,
+          salaryCurrentPage, salaryPageSize, filteredSalaryData, pagedSalaryData, salaryStatusText, splitStatusType,
+          selectedSalaryRows, handleSalarySelectionChange, availablePeriods,
+          salaryDetailVisible, currentSalary, viewSalaryDetail, salaryInfo, rewardItems, deductionItems, expenseItems, rewardTotal, expenseTotal, salaryActual,
+          approvalRows, currentStage, canApprove, approveNext, rejectCurrent, backToFirst, salaryStageText, salaryStageType, downloadSalary, settleSalary, splitSalary, rejectSalary,
+          money
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

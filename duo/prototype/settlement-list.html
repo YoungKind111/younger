@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>结算单管理</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：结算单管理 */
+    .todo-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 4px; }
+
+    /* 紧凑型订单卡片 */
+    .order-card { background: #fff; border: 1px solid var(--pg-border); border-radius: 8px; margin-bottom: 16px; overflow: hidden; transition: border-color 0.2s; }
+    .order-card.has-todo { border-left: 3px solid var(--pg-danger); }
+    .order-card-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #f5f7fa; border-bottom: 1px solid var(--pg-border); }
+    .order-card-title { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .order-card-meta { font-size: 12px; color: var(--pg-text-secondary); margin-top: 4px; }
+    .order-card-relations { display: flex; gap: 16px; padding: 8px 16px; background: #fafbfc; border-bottom: 1px solid var(--pg-border); font-size: 12px; flex-wrap: wrap; }
+    .relation-item { display: flex; align-items: center; gap: 4px; color: var(--pg-text-secondary); }
+    .relation-item .icon { color: var(--pg-primary); }
+    .relation-item a { color: var(--pg-primary); text-decoration: none; }
+    .relation-item a:hover { text-decoration: underline; }
+
+    /* 卡片底部 */
+    .order-card-footer { display: flex; justify-content: flex-end; align-items: center; padding: 12px 16px; background: #fafbfc; border-top: 1px solid var(--pg-border); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('settlement-list', {
+      title: '结算单',
+      breadcrumb: '<a href="settlement-list.html">结算管理</a> / 结算单'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">结算单<span class="todo-hint">收到第一笔易宝收款后自动生成，汇总工资、佣金等数据源，仅执行签约主体留存的分账</span></span>
+            </div>
+            <div class="card-body">
+              <!-- 筛选栏 -->
+              <div class="filter-bar">
+                <el-input v-model="keyword" placeholder="结算单号 / 订单号 / 客户" clearable style="width: 240px">
+                  <template #prefix><el-icon><Search /></el-icon></template>
+                </el-input>
+                <el-select v-model="entityFilter" placeholder="签约主体" clearable style="width: 200px">
+                  <el-option v-for="e in entityOptions" :key="e" :label="e" :value="e"></el-option>
+                </el-select>
+                <el-select v-model="bizFilter" placeholder="业务类型" clearable style="width: 130px">
+                  <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                </el-select>
+              </div>
+
+              <!-- 订单卡片列表 -->
+              <div v-for="order in pagedData" :key="order.orderNo" class="order-card" :class="{ 'has-todo': hasPending(order) }">
+                <!-- 卡片头部 -->
+                <div class="order-card-header">
+                  <div>
+                    <div class="order-card-title">
+                      {{ order.orderNo }} · {{ order.customer }}
+                      <el-tag v-if="hasPending(order)" type="danger" size="small" effect="dark" style="margin-left: 8px">待办</el-tag>
+                    </div>
+                    <div class="order-card-meta">{{ order.entity }} · {{ order.biz }} · 服务周期 {{ order.totalDays }} 天</div>
+                  </div>
+                </div>
+
+                <!-- 关联信息 -->
+                <div class="order-card-relations">
+                  <div class="relation-item">
+                    <el-icon class="icon"><Document /></el-icon>
+                    <span>结算单：</span>
+                    <span style="font-family:monospace">{{ order.settlementNo }}</span>
+                  </div>
+                  <div class="relation-item">
+                    <el-icon class="icon"><Document /></el-icon>
+                    <span>合同：</span>
+                    <a href="#" @click.prevent="viewContract(order.contractNo)">{{ order.contractNo }}</a>
+                  </div>
+                  <div class="relation-item">
+                    <el-icon class="icon"><Clock /></el-icon>
+                    <span>创建时间：</span>
+                    <span>{{ order.createdAt }}</span>
+                  </div>
+                </div>
+
+                <!-- 卡片底部 -->
+                <div class="order-card-footer">
+                  <el-button size="small" @click="goDetail(order)">查看详情</el-button>
+                </div>
+              </div>
+
+              <!-- 空态 -->
+              <el-empty v-if="filteredData.length === 0" description="暂无结算单"></el-empty>
+
+              <!-- 分页 -->
+              <div class="pagination-bar" v-if="filteredData.length > pageSize">
+                <el-pagination
+                  v-model:current-page="currentPage"
+                  :page-size="pageSize"
+                  :total="filteredData.length"
+                  layout="total, prev, pager, next"
+                  background
+                ></el-pagination>
+              </div>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        // 从 SharedData 获取结算单列表（唯一数据源）
+        const tableData = ref(SharedData.settlementList());
+
+        const keyword = ref('');
+        const entityFilter = ref('');
+        const bizFilter = ref('');
+        const currentPage = ref(1);
+        const pageSize = 10;
+
+        const entityOptions = computed(() => [...new Set(tableData.value.map(r => r.entity))]);
+        const bizOptions = computed(() => [...new Set(tableData.value.map(r => r.biz))]);
+
+        const filteredData = computed(() => tableData.value.filter(item => {
+          const kw = keyword.value.trim();
+          const matchKw = !kw || item.orderNo.includes(kw) || item.settlementNo.includes(kw) || item.customer.includes(kw);
+          const matchEntity = !entityFilter.value || item.entity === entityFilter.value;
+          const matchBiz = !bizFilter.value || item.biz === bizFilter.value;
+          return matchKw && matchEntity && matchBiz;
+        }));
+
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+
+        // 是否有待分账项（用于待办标记）
+        const hasPending = (order) => {
+          return (order.items || []).some(i => i.splitStatus === '待分账');
+        };
+
+        const goDetail = (order) => {
+          location.href = 'settlement-detail.html#orderNo=' + encodeURIComponent(order.orderNo);
+        };
+
+        const viewContract = (contractNo) => {
+          if (contractNo) {
+            location.href = 'contract-manage.html#contractNo=' + encodeURIComponent(contractNo);
+          }
+        };
+
+        return {
+          tableData, entityOptions, bizOptions,
+          keyword, entityFilter, bizFilter,
+          currentPage, pageSize, filteredData, pagedData,
+          goDetail, viewContract, hasPending
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

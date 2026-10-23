@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>护理人员档案详情</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：护理人员档案详情 */
+    .staff-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 20px; flex-wrap: wrap; }
+    .hero-main { display: flex; gap: 16px; }
+    .hero-avatar { width: 56px; height: 56px; border-radius: 8px; background: var(--pg-primary); color: #fff; font-size: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .hero-name { font-size: 18px; font-weight: 600; color: var(--pg-text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hero-sub { font-size: 13px; color: var(--pg-text-secondary); margin-top: 4px; }
+    .hero-ok { font-size: 12px; color: var(--pg-success); }
+    .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .book-list { display: flex; flex-direction: column; gap: 10px; }
+    .book-item { border: 1px solid var(--pg-border); border-radius: 8px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .book-main { display: flex; flex-direction: column; gap: 4px; }
+    .book-title { font-size: 14px; font-weight: 600; color: var(--pg-text); }
+    .book-sub { font-size: 12px; color: var(--pg-text-secondary); }
+    .page-tip { font-size: 12px; color: var(--pg-text-secondary); margin-bottom: 12px; }
+    /* 档案分区两列排布：宽屏两列、窄屏回落单列 */
+    .info-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
+    .info-col { min-width: 0; }
+    @media (max-width: 980px) { .info-cols { grid-template-columns: 1fr; } }
+    /* 岗位服务照片：原型不接真实图片，用占位方格表示张数 */
+    .photo-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .photo-thumb { width: 108px; height: 68px; border: 1px solid var(--pg-border); border-radius: 6px; background: var(--pg-bg); color: var(--pg-text-secondary); font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+    /* 视频介绍：占位卡片 + 播放图标，原型不接播放器 */
+    .media-row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+    .media-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .media-label { font-size: 11px; color: var(--pg-text-secondary); }
+    .media-empty { font-size: 13px; color: var(--pg-warning); }
+    .video-card { position: relative; width: 120px; height: 68px; border-radius: 6px; background: linear-gradient(135deg, #2b3446, #4b5768); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+    .video-card:hover .video-play { transform: scale(1.08); }
+    .video-play { width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, .92); color: #2b3446; display: flex; align-items: center; justify-content: center; font-size: 13px; transition: transform .15s; }
+    .video-tag { position: absolute; left: 6px; bottom: 4px; font-size: 10px; color: #fff; opacity: .85; }
+    /* 个人简介：浅灰底的一段话，和下方字段表分开 */
+    .bio-block { background: var(--pg-bg); border-radius: 6px; padding: 12px 14px; font-size: 13px; line-height: 1.8; color: var(--pg-text); white-space: pre-wrap; max-width: 1100px; }
+    .bio-block.empty { color: var(--pg-warning); }
+    /* 简介标签：手工维护的亮点 chips，贴在简介文字上方 */
+    .bio-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    /* 资格证书：证名 + 附件张数的小标签，证多时自动换行 */
+    .cert-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cert-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid var(--pg-border); border-radius: 4px; background: #fff; font-size: 12px; cursor: pointer; }
+    .cert-chip .el-icon { color: var(--pg-text-secondary); font-size: 13px; }
+    .cert-chip-name { color: var(--pg-text); white-space: nowrap; }
+    .cert-chip-meta { font-size: 11px; color: var(--pg-text-secondary); white-space: nowrap; }
+    .cert-chip.missing { border-style: dashed; cursor: default; }
+    .cert-chip.missing .cert-chip-meta { color: var(--pg-warning); }
+    .cert-thumb { width: 44px; height: 30px; border: 1px solid var(--pg-border); border-radius: 4px; background: var(--pg-bg); color: var(--pg-text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+    .cert-missing { font-size: 11px; color: var(--pg-warning); white-space: nowrap; }
+    .cert-rows { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+    .cert-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .cert-edit-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cert-preview { display: flex; flex-wrap: wrap; gap: 10px; }
+    .cert-preview-box { width: 150px; height: 96px; border: 1px solid var(--pg-border); border-radius: 6px; background: var(--pg-bg); color: var(--pg-text-secondary); font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+    /* 生活照片 + 从业经历 */
+    .life-photo-row { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .exp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .exp-table th, .exp-table td { padding: 6px 10px; text-align: left; border: 1px solid var(--pg-border); }
+    .exp-table th { background: var(--pg-bg); color: var(--pg-text-secondary); font-weight: 600; }
+    .exp-rows { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+    .exp-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    /* 用户好评 */
+    .review-card { padding: 12px 0; border-bottom: 1px dashed var(--pg-border); }
+    .review-card:first-of-type { padding-top: 0; }
+    .review-card:last-child { border-bottom: 0; padding-bottom: 0; }
+    .review-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .review-avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--pg-bg); color: var(--pg-text-secondary); font-size: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .review-name { font-size: 13px; font-weight: 600; color: var(--pg-text); }
+    .review-date { font-size: 12px; color: var(--pg-text-secondary); }
+    .review-text { font-size: 13px; line-height: 1.8; color: var(--pg-text); }
+    .review-photos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .review-photo { width: 108px; height: 68px; border: 1px solid var(--pg-border); border-radius: 6px; background: var(--pg-bg); color: var(--pg-text-secondary); font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+    .review-edit-rows { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+    .review-edit-row { border: 1px solid var(--pg-border); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .review-edit-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .review-edit-photos { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    /* 岗位档案内的体检行：项目名 + 有效期至 + 到期提示 */
+    .exam-lines { display: flex; flex-direction: column; gap: 6px; }
+    .exam-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+    .exam-line .exam-name { min-width: 96px; }
+    .exam-name { font-weight: 600; color: var(--pg-text); }
+    .exam-until { color: var(--pg-text-secondary); }
+    .exam-until.none { color: var(--pg-warning); }
+    /* 块标题右侧的说明小字 */
+    .pc-note { font-weight: 400; font-size: 12px; color: var(--pg-text-secondary); margin-left: 6px; }
+    /* 技能按岗位字典的类别分行；只有一个类别时不挂类别名 */
+    .skill-groups { display: flex; flex-direction: column; gap: 6px; }
+    .skill-group { display: flex; align-items: flex-start; gap: 8px; }
+    .skill-group-name { flex-shrink: 0; font-size: 12px; color: var(--pg-text-secondary); line-height: 22px; white-space: nowrap; }
+    .skill-group-tags { display: flex; flex-wrap: wrap; gap: 0 6px; }
+    /* 岗位卡内的描述表：标签固定宽度，避免窄列里竖排或折行 */
+    .profile-card .el-descriptions__label { width: 124px; min-width: 124px; }
+    .job-switch { margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('yuesao-manage', {
+      title: '护理人员档案',
+      breadcrumb: '人员管理 / <a href="yuesao-manage.html">护理人员</a> / 档案详情'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div v-if="isEmpty">
+          <div class="content-card">
+            <div class="card-body" style="padding:60px 20px;text-align:center">
+              <el-empty :description="wantId ? ('未找到编号为 ' + wantId + ' 的护理人员档案') : '未指定护理人员'">
+                <el-button type="primary" @click="backToList">返回护理人员列表</el-button>
+              </el-empty>
+            </div>
+          </div>
+        </div>
+
+        <div v-else>
+          <!-- 人员卡 -->
+          <div class="content-card staff-hero">
+            <div class="hero-main">
+              <div class="hero-avatar" :style="cur.avatar ? { backgroundImage: 'url(' + cur.avatar + ')', backgroundSize: 'cover', backgroundPosition: 'center', color: 'transparent' } : {}">{{ cur.avatar ? '' : cur.name.charAt(0) }}</div>
+              <div>
+                <div class="hero-name">
+                  {{ cur.name }}
+                  <el-tag size="small" :type="statusMeta.type" effect="light">{{ statusMeta.text }}</el-tag>
+                  <el-tag v-if="!cur.idNumber" size="small" type="warning" effect="light">合同丙方栏待补</el-tag>
+                  <el-tag v-if="employmentText(cur) !== '未设置'" size="small" type="info" effect="plain">{{ employmentText(cur) }}</el-tag>
+                  <el-tag v-else size="small" type="warning" effect="plain">用工待定</el-tag>
+                </div>
+                <div class="hero-sub">{{ cur.code ? cur.code + ' · ' : '' }}{{ cur.phone }} · {{ cur.gender || '—' }} · {{ age }}岁 · 入职 {{ cur.hireDate || '—' }} · {{ cur.hireChannel || '自招' }}</div>
+                <div class="job-tags">
+                  <span class="job-tag" v-for="t in jobTags" :key="t.job">{{ t.job }}{{ t.serviceLevel ? ' · ' + t.serviceLevel : '' }}</span>
+                </div>
+                <div class="cert-flags" style="margin-top:8px">
+                  <el-tag v-for="f in certFlags" :key="f.text" :type="f.type" :disable-transitions="true" effect="light" size="small">{{ f.text }}</el-tag>
+                  <span v-if="!certFlags.length" class="hero-ok">体检五项与证书均在有效期内</span>
+                </div>
+              </div>
+            </div>
+            <div class="hero-actions">
+              <el-dropdown trigger="click" :disabled="cur.status === '离职'" @command="setWorkStatus">
+                <el-button size="small" :disabled="cur.status === '离职'">
+                  切换工作状态<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-for="s in F.statuses" :key="s.value" :command="s.value" :disabled="cur.status === s.value">{{ s.label }}</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+              <el-button size="small" type="warning" @click="goWalletOpen"><el-icon><Wallet /></el-icon> 开通钱包</el-button>
+              <el-button size="small" @click="backToList">返回列表</el-button>
+            </div>
+          </div>
+
+          <div class="content-card" style="margin-top:16px">
+            <div class="card-body">
+              <el-tabs v-model="activeTab">
+                <!-- 档案：人级公共字段 + 各岗位档案 -->
+                <el-tab-pane label="基本信息" name="profile">
+                  <div class="detail-section">
+                    <div class="ds-title">
+                      <span>个人简介</span>
+                      <el-button size="small" type="primary" style="margin-left:auto" @click="editStaff('person')"><el-icon><Edit /></el-icon> 编辑个人资料</el-button>
+                    </div>
+                    <div class="bio-tags" v-if="(cur.bioTags || []).length">
+                      <el-tag v-for="t in cur.bioTags" :key="t" size="small" effect="plain" :disable-transitions="true">{{ t }}</el-tag>
+                    </div>
+                    <div class="bio-block" :class="{ empty: !cur.bio }">{{ cur.bio || '未填写' }}</div>
+                    <div class="life-photo-row">
+                      <span class="media-label">生活照片（{{ (cur.lifePhotos || []).length }} 张）</span>
+                      <div class="photo-grid" v-if="(cur.lifePhotos || []).length">
+                        <div class="photo-thumb" v-for="(p, pi) in cur.lifePhotos" :key="pi">
+                          <el-icon><Picture /></el-icon>
+                          <span>{{ p }}</span>
+                        </div>
+                      </div>
+                      <span v-else class="media-empty">未上传</span>
+                    </div>
+                  </div>
+                  <div class="info-cols">
+                  <div class="info-col">
+                  <div class="detail-section">
+                    <div class="ds-title">身份信息（跨岗位唯一）</div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="姓名">{{ cur.name }}</el-descriptions-item>
+                      <el-descriptions-item label="性别">{{ cur.gender || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="出生日期">{{ cur.birthDate || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="属相 / 星座">{{ (cur.zodiac || '—') + ' / ' + (cur.constellation || '—') }}</el-descriptions-item>
+                      <el-descriptions-item label="籍贯">{{ cur.nativePlace || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="民族">{{ cur.ethnicity || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="学历">{{ cur.education || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="身份证号">
+                        {{ cur.idNumber ? maskId(cur.idNumber) : '—' }}
+                        <el-tag v-if="!cur.idNumber" type="warning" effect="light" size="small" style="margin-left:6px">上户前必填</el-tag>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="身份证有效期至" :span="2">{{ cur.idUntil || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="身份证正反面" :span="2">
+                        <span :style="cur.idFront ? '' : 'color:var(--pg-warning)'">{{ cur.idFront ? ('人像面 ' + cur.idFront) : '人像面 未上传' }}</span>
+                        <el-divider direction="vertical" />
+                        <span :style="cur.idBack ? '' : 'color:var(--pg-warning)'">{{ cur.idBack ? ('国徽面 ' + cur.idBack) : '国徽面 未上传' }}</span>
+                      </el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">
+                      <span>联系与家庭</span>
+                      <el-button size="small" type="primary" style="margin-left:auto" @click="editStaff('contact')"><el-icon><Edit /></el-icon> 编辑联系与家庭</el-button>
+                    </div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="手机号">{{ cur.phone }}</el-descriptions-item>
+                      <el-descriptions-item label="现住址">{{ cur.address || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="婚姻状况">{{ cur.marital || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="生育状况">{{ fertilityText }}</el-descriptions-item>
+                      <el-descriptions-item label="紧急联系人" :span="2">
+                        <template v-if="cur.emergencyContact">{{ cur.emergencyContact }}（{{ cur.emergencyRelation || '—' }}）{{ cur.emergencyPhone || '' }}</template>
+                        <span v-else style="color:var(--pg-text-secondary)">—</span>
+                      </el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">匹配条件</div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="是否吸烟">{{ cur.smoke ? '吸烟' : '不吸烟' }}</el-descriptions-item>
+                      <el-descriptions-item label="是否怕宠物">{{ cur.petFear || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="服务区域">{{ cur.area || '未设置' }}</el-descriptions-item>
+                      <el-descriptions-item label="开车经验">{{ cur.driving || '未设置' }}</el-descriptions-item>
+                      <el-descriptions-item label="擅长菜系" :span="2">
+                        <template v-if="(cur.cuisines || []).length"><el-tag v-for="c in cur.cuisines" :key="c" size="small" effect="plain" style="margin-right:6px">{{ c }}</el-tag></template>
+                        <span v-else style="color:var(--pg-text-secondary)">未设置</span>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="语言能力" :span="2">
+                        <template v-if="(cur.languages || []).length"><el-tag v-for="l in cur.languages" :key="l" size="small" effect="plain" style="margin-right:6px">{{ l }}</el-tag></template>
+                        <span v-else style="color:var(--pg-text-secondary)">未设置</span>
+                      </el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+                  </div><!-- /左列 -->
+
+                  <div class="info-col">
+                  <div class="detail-section">
+                    <div class="ds-title">
+                      <span>用工与状态</span>
+                      <el-button size="small" type="primary" style="margin-left:auto" @click="editStaff('work')"><el-icon><Edit /></el-icon> 编辑工作信息</el-button>
+                    </div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="用工模式">{{ employmentText(cur) }}</el-descriptions-item>
+                      <el-descriptions-item v-if="cur.employmentSub === '签约制'" label="签约押金（2000 元）">
+                        <el-tag size="small" :type="depositType(cur.depositStatus)" effect="light" :disable-transitions="true">{{ cur.depositStatus || '未交' }}</el-tag>
+                        <span style="margin-left:6px;color:var(--pg-text-secondary);font-size:12px">离册即退</span>
+                      </el-descriptions-item>
+                      <el-descriptions-item v-else-if="cur.employmentSub === '合作制'" label="合作押金（500 元/单）">
+                        <span style="color:var(--pg-text-secondary)">每单上户前交、下户即退，状态记在订单排期</span>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="工作状态"><el-tag size="small" :type="statusMeta.type" effect="light">{{ statusMeta.text }}</el-tag></el-descriptions-item>
+                      <el-descriptions-item v-if="cur.status === '停单'" label="停单原因">{{ cur.stopReason || '—' }}</el-descriptions-item>
+                      <el-descriptions-item v-if="cur.status === '停单'" label="停单到期日">{{ cur.stopUntil || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="状态变更时间">{{ cur.statusChangedAt || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="档案创建时间">{{ cur.archiveCreatedAt || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="用工备注（内部看）" :span="2">
+                        <span v-if="cur.employmentNote" style="line-height:1.7">{{ cur.employmentNote }}</span>
+                        <span v-else style="color:var(--pg-text-secondary)">—</span>
+                      </el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">入职与来源</div>
+                    <el-descriptions :column="2" border size="small">
+                      <el-descriptions-item label="入职日期">{{ cur.hireDate || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="入职渠道">{{ cur.hireChannel || '自招' }}</el-descriptions-item>
+                      <el-descriptions-item label="推荐人" :span="2">{{ cur.referrerName || '—' }}<span style="margin-left:6px;color:var(--pg-text-secondary);font-size:12px">护理线索佣金的归属对象</span></el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">从业经历（入职前）</div>
+                    <table class="exp-table" v-if="(cur.workHistory || []).length">
+                      <thead><tr><th>时间段</th><th>单位</th><th>岗位</th><th>备注</th></tr></thead>
+                      <tbody>
+                        <tr v-for="(w, wi) in cur.workHistory" :key="wi">
+                          <td>{{ w.period || '—' }}</td>
+                          <td>{{ w.company || '—' }}</td>
+                          <td>{{ w.role || '—' }}</td>
+                          <td>{{ w.note || '—' }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div v-else class="page-tip" style="margin:0">暂未登记从业经历</div>
+                  </div>
+                  </div><!-- /右列 -->
+                  </div><!-- /info-cols -->
+
+                  <div class="detail-section">
+                    <div class="ds-title">
+                      <span>收款与发薪</span>
+                      <el-button size="small" type="primary" style="margin-left:auto" @click="editStaff('pay')"><el-icon><Edit /></el-icon> 编辑收款信息</el-button>
+                    </div>
+                    <el-descriptions :column="4" border size="small">
+                      <el-descriptions-item label="钱包是否开通">
+                        <el-tag size="small" :type="cur.walletOpened ? 'success' : 'warning'" effect="light">{{ cur.walletOpened ? '已开通' : '未开通' }}</el-tag>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="是否代收薪酬">{{ cur.salaryByProxy ? '是（他人代收）' : '否（本人收款）' }}</el-descriptions-item>
+                      <el-descriptions-item label="收款人姓名">{{ payee.name }}</el-descriptions-item>
+                      <el-descriptions-item label="收款人身份证号">{{ payee.idNumber }}</el-descriptions-item>
+                      <el-descriptions-item label="收款人电话">{{ payee.phone }}</el-descriptions-item>
+                      <el-descriptions-item label="开户行">{{ cur.bankName || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="银行卡号">{{ cur.bankCard || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="收款人身份证正反面" :span="2">
+                        <span :style="cur.payeeIdFront ? '' : 'color:var(--pg-warning)'">{{ cur.payeeIdFront ? ('人像面 ' + cur.payeeIdFront) : '人像面 未上传' }}</span>
+                        <el-divider direction="vertical" />
+                        <span :style="cur.payeeIdBack ? '' : 'color:var(--pg-warning)'">{{ cur.payeeIdBack ? ('国徽面 ' + cur.payeeIdBack) : '国徽面 未上传' }}</span>
+                      </el-descriptions-item>
+                      <el-descriptions-item v-if="cur.salaryByProxy" label="委托文件" :span="2">
+                        <span v-if="cur.delegateFile">{{ cur.delegateFile }}</span>
+                        <span v-else style="color:var(--pg-warning)">未上传（代收必传）</span>
+                      </el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+                </el-tab-pane>
+
+                <!-- 岗位档案：一岗一份，多岗切换 -->
+                <el-tab-pane label="岗位档案" name="job">
+                  <div v-if="cur.jobs.length">
+                    <div class="job-switch" v-if="cur.jobs.length > 1">
+                      <el-radio-group :model-value="shownJob" @update:model-value="setJob" size="small">
+                        <el-radio-button v-for="job in cur.jobs" :key="job" :value="job">{{ job }}</el-radio-button>
+                      </el-radio-group>
+                    </div>
+                    <div class="profile-card" v-if="shownJob">
+                      <div class="profile-header">
+                        <span class="profile-title">
+                          <el-tag size="small" type="primary">{{ shownJob }}</el-tag>
+                        </span>
+                        <el-button size="small" type="primary" link @click="editProfile(shownJob)">编辑档案</el-button>
+                      </div>
+
+                      <div class="detail-section">
+                        <div class="ds-title"><span>岗位简介</span></div>
+                        <div class="bio-block" :class="{ empty: !profileOf(shownJob).resume }">{{ profileOf(shownJob).resume || '未填写' }}</div>
+                      </div>
+
+                      <div class="info-cols">
+                      <div class="info-col">
+                      <div class="detail-section">
+                        <div class="ds-title"><span>基本信息</span></div>
+                        <el-descriptions :column="2" border size="small">
+                          <el-descriptions-item label="熟练度">
+                            <el-tag v-if="profileOf(shownJob).proficiency" size="small" :type="profileOf(shownJob).proficiency === '熟手' ? 'success' : 'primary'" effect="plain">{{ profileOf(shownJob).proficiency }}</el-tag>
+                            <span v-else style="color:var(--pg-warning)">未设置</span>
+                          </el-descriptions-item>
+                          <el-descriptions-item v-if="jobHasLevels(shownJob)" label="当前级别">
+                            <el-tag v-if="profileOf(shownJob).serviceLevel" size="small" effect="plain">{{ profileOf(shownJob).serviceLevel }}</el-tag>
+                            <span v-else style="color:var(--pg-warning)">未设置</span>
+                          </el-descriptions-item>
+                          <el-descriptions-item label="管理老师">{{ profileOf(shownJob).managerTeacher || '未设置' }}</el-descriptions-item>
+                          <el-descriptions-item label="培训老师">{{ profileOf(shownJob).trainerTeacher || '未设置' }}</el-descriptions-item>
+                          <el-descriptions-item label="年限与已服务天数" :span="jobHasLevels(shownJob) ? 2 : 1">{{ yearsDaysText(profileOf(shownJob)) }}</el-descriptions-item>
+                        </el-descriptions>
+                      </div>
+
+                      <div class="detail-section">
+                        <div class="ds-title"><span>能力与接单</span></div>
+                        <el-descriptions :column="1" border size="small">
+                          <el-descriptions-item label="服务展示材料">
+                            <div class="media-row">
+                              <div class="media-block">
+                                <div class="media-label">服务照片（{{ (profileOf(shownJob).photos || []).length }} 张）</div>
+                                <div class="photo-grid" v-if="(profileOf(shownJob).photos || []).length">
+                                  <div class="photo-thumb" v-for="(p, pi) in profileOf(shownJob).photos" :key="pi">
+                                    <el-icon><Picture /></el-icon>
+                                    <span>{{ p }}</span>
+                                  </div>
+                                </div>
+                                <span v-else class="media-empty">未上传</span>
+                              </div>
+                              <div class="media-block">
+                                <div class="media-label">视频介绍</div>
+                                <div class="video-card" v-if="profileOf(shownJob).video" @click="previewVideo(shownJob)">
+                                  <div class="video-play"><el-icon><VideoPlay /></el-icon></div>
+                                  <div class="video-tag">{{ shortDate(profileOf(shownJob).video) }}</div>
+                                </div>
+                                <span v-else class="media-empty">未上传</span>
+                              </div>
+                            </div>
+                          </el-descriptions-item>
+                          <el-descriptions-item label="专业技能">
+                            <div class="skill-groups" v-if="(profileOf(shownJob).skills || []).length">
+                              <div class="skill-group" v-for="g in skillsByGroup(shownJob)" :key="g.label || g.items.join('|')">
+                                <span class="skill-group-name" v-if="g.label">{{ g.label }}</span>
+                                <span class="skill-group-tags"><el-tag v-for="k in g.items" :key="k" size="small" effect="plain" type="success">{{ k }}</el-tag></span>
+                              </div>
+                            </div>
+                            <span v-else style="color:var(--pg-warning)">未设置</span>
+                          </el-descriptions-item>
+                          <el-descriptions-item v-if="orderTypeOptionsOf(shownJob).length" label="可接单类型">
+                            <template v-if="(profileOf(shownJob).orderTypes || []).length"><el-tag v-for="o in profileOf(shownJob).orderTypes" :key="o" size="small" effect="plain" style="margin:0 6px 2px 0">{{ o }}</el-tag></template>
+                            <span v-else style="color:var(--pg-warning)">未设置</span>
+                          </el-descriptions-item>
+                        </el-descriptions>
+                      </div>
+                      </div><!-- /左列 -->
+
+                      <div class="info-col">
+                      <div class="detail-section">
+                        <div class="ds-title">
+                          <span>体检报告</span><span class="pc-note">五项各记有效期</span>
+                          <el-button size="small" style="margin-left:auto" @click="openExam(shownJob)"><el-icon><Refresh /></el-icon> 更新体检</el-button>
+                        </div>
+                        <el-descriptions :column="1" border size="small">
+                          <el-descriptions-item label="体检五项">
+                            <div class="exam-lines">
+                              <div class="exam-line" v-for="(e, ei) in examList" :key="ei">
+                                <span class="exam-name">{{ e.name }}</span>
+                                <span class="exam-until" :class="{ none: !e.until }">{{ e.until ? ('至 ' + e.until) : '未登记' }}</span>
+                                <el-tag v-if="examChip(e).show" :type="examChip(e).type" :disable-transitions="true" effect="light" size="small">{{ examChip(e).text }}</el-tag>
+                              </div>
+                            </div>
+                          </el-descriptions-item>
+                          <el-descriptions-item label="报告附件">
+                            <div class="photo-grid" v-if="examPhotos.length">
+                              <div class="photo-thumb" v-for="(p, pi) in examPhotos" :key="pi" @click="previewCert({ name: '体检报告', photos: examPhotos })">
+                                <el-icon><Picture /></el-icon>
+                                <span>{{ p }}</span>
+                              </div>
+                            </div>
+                            <span v-else class="media-empty">未上传</span>
+                          </el-descriptions-item>
+                          <el-descriptions-item label="体检机构">{{ examOrg || '—' }}</el-descriptions-item>
+                          <el-descriptions-item label="报告编号">{{ examReportNo || '—' }}</el-descriptions-item>
+                        </el-descriptions>
+                      </div>
+
+                      <div class="detail-section">
+                        <div class="ds-title">
+                          <span>资格证书</span>
+                          <el-button size="small" style="margin-left:auto" @click="editProfile(shownJob)"><el-icon><Edit /></el-icon> 编辑证书</el-button>
+                        </div>
+                        <div class="cert-chips" v-if="profileCerts.length">
+                          <div class="cert-chip" v-for="c in profileCerts" :key="c.name" :class="{ missing: !(c.photos && c.photos.length) }" @click="(c.photos && c.photos.length) ? previewCert(c) : null">
+                            <el-icon><Picture /></el-icon>
+                            <span class="cert-chip-name">{{ c.name }}</span>
+                            <span class="cert-chip-meta">{{ (c.photos && c.photos.length) ? (c.photos.length + ' 张') : '未上传' }}</span>
+                          </div>
+                        </div>
+                        <div v-else class="page-tip" style="margin:0">暂未登记资格证书</div>
+                      </div>
+                      </div><!-- /右列 -->
+                      </div><!-- /info-cols -->
+
+                      <div class="detail-section" v-if="(profileOf(shownJob).reviews || []).length">
+                        <div class="ds-title"><span>用户好评</span><span class="pc-note">{{ profileOf(shownJob).reviews.length }} 条</span></div>
+                        <div class="review-card" v-for="(r, ri) in profileOf(shownJob).reviews" :key="ri">
+                          <div class="review-head">
+                            <span class="review-avatar">{{ (r.customer || '客').charAt(0) }}</span>
+                            <span class="review-name">{{ r.customer || '客户' }}</span>
+                            <span class="review-date">{{ r.date || '' }}</span>
+                          </div>
+                          <div class="review-text">{{ r.text }}</div>
+                          <div class="review-photos" v-if="(r.photos || []).length">
+                            <div class="review-photo" v-for="(p, pi) in r.photos" :key="pi">
+                              <el-icon><Picture /></el-icon>
+                              <span>{{ p }}</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <!-- 档期：该人关联的订单档期 -->
+                <el-tab-pane :label="'档期（' + books.length + '）'" name="schedule">
+                  <div class="page-tip">档期在「排期表」按订单锁档、由合同签署成功转定档；此处展示该人员已关联订单的档期。</div>
+                  <div class="book-list">
+                    <div class="book-item" v-for="b in books" :key="b.orderNo">
+                      <div class="book-main">
+                        <div class="book-title">{{ b.period }}</div>
+                        <div class="book-sub">{{ b.orderNo }} · {{ b.customer }} · {{ b.biz }} · 订单{{ b.orderStatus }}</div>
+                      </div>
+                      <div>
+                        <el-tag size="small" :type="bookStatusType(b.status)" effect="light">{{ bookStatusText(b.status) }}</el-tag>
+                        <el-button link type="primary" size="small" style="margin-left:8px" @click="goSchedule">去排期表</el-button>
+                      </div>
+                    </div>
+                    <el-empty v-if="!books.length" description="该护理人员暂无关联档期"></el-empty>
+                  </div>
+                </el-tab-pane>
+
+                <!-- 工资单：该人逐期，明细与审核在工资单管理完成 -->
+                <el-tab-pane :label="'工资单（' + salaries.length + '）'" name="salary">
+                  <div class="page-tip">工资单按半月制期数生成，审核与分账在「护理人员 · 工资单管理」完成；员工制不参与分账。</div>
+                  <el-table :data="salaries" style="width:100%">
+                    <el-table-column label="工资单号" width="150">
+                      <template #default="{ row }"><span style="font-family:monospace">{{ row.code }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="结算期数" width="110" prop="period"></el-table-column>
+                    <el-table-column label="订单" min-width="150">
+                      <template #default="{ row }">{{ row.items[0] ? row.items[0].orderNo : '—' }}</template>
+                    </el-table-column>
+                    <el-table-column label="岗位" width="90">
+                      <template #default="{ row }"><el-tag size="small" type="primary">{{ row.job }}</el-tag></template>
+                    </el-table-column>
+                    <el-table-column label="服务天数" width="90" align="center">
+                      <template #default="{ row }">{{ row.days }}天</template>
+                    </el-table-column>
+                    <el-table-column label="实发金额" width="110" align="right">
+                      <template #default="{ row }"><span style="color:var(--pg-success);font-weight:600">{{ money(row.actualAmount) }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="审核状态" width="100">
+                      <template #default="{ row }">{{ salaryStatusText[row.status] }}</template>
+                    </el-table-column>
+                    <el-table-column label="分账状态" width="110">
+                      <template #default="{ row }"><el-tag size="small" :type="splitStatusType(row.splitStatus)" effect="light">{{ row.splitStatus }}</el-tag></template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="100" fixed="right">
+                      <template #default="{ row }"><el-button link type="primary" @click="goSalary(row)">查看明细</el-button></template>
+                    </el-table-column>
+                    <template #empty><div style="padding:24px;color:var(--pg-text-secondary)">该护理人员暂无工资单</div></template>
+                  </el-table>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </div>
+
+          <!-- 编辑人级公共字段 -->
+          <el-dialog v-model="staffDialogVisible" :title="staffDialogTitle" width="760px">
+            <el-form :model="form" label-width="110px">
+              <template v-if="editSection === 'person'">
+              <el-divider content-position="left">个人简介</el-divider>
+              <el-form-item label="简介标签">
+                <el-select v-model="form.bioTags" multiple filterable allow-create default-first-option clearable style="width:100%" placeholder="推荐话术用的亮点标签，输入后回车可新增">
+                  <el-option v-for="t in form.bioTags" :key="t" :label="t" :value="t"></el-option>
+                </el-select>
+                <div class="field-hint">手工维护的对外亮点标签，不从档案字段自动派生</div>
+              </el-form-item>
+              <el-form-item label="个人简介"><el-input v-model="form.bio" type="textarea" :rows="4" placeholder="对外可见的一段话：经历、强项、服务习惯"></el-input></el-form-item>
+              <el-form-item label="生活照片">
+                <div>
+                  <div class="photo-grid">
+                    <div class="photo-thumb" v-for="(p, pi) in form.lifePhotos" :key="pi">
+                      <el-icon><Picture /></el-icon><span>{{ p }}</span>
+                      <el-button link type="danger" size="small" @click="form.lifePhotos.splice(pi, 1)">移除</el-button>
+                    </div>
+                  </div>
+                  <el-button size="small" @click="addLifePhoto"><el-icon><Plus /></el-icon> 添加生活照片</el-button>
+                </div>
+              </el-form-item>
+
+              <el-divider content-position="left">身份信息</el-divider>
+              <div class="form-grid">
+                <el-form-item label="姓名" required><el-input v-model="form.name"></el-input></el-form-item>
+                <el-form-item label="性别" required>
+                  <el-radio-group v-model="form.gender"><el-radio value="女">女</el-radio><el-radio value="男">男</el-radio></el-radio-group>
+                </el-form-item>
+                <el-form-item label="出生日期"><el-date-picker v-model="form.birthDate" type="date" value-format="YYYY-MM-DD" @change="autoSigns" style="width:100%"></el-date-picker></el-form-item>
+                <el-form-item label="属相"><el-select v-model="form.zodiac" style="width:100%" clearable><el-option v-for="z in F.zodiacs" :key="z" :label="z" :value="z"></el-option></el-select></el-form-item>
+                <el-form-item label="星座"><el-select v-model="form.constellation" style="width:100%" clearable><el-option v-for="c in F.constellations" :key="c" :label="c" :value="c"></el-option></el-select></el-form-item>
+                <el-form-item label="籍贯"><el-input v-model="form.nativePlace" placeholder="如：湖南邵阳"></el-input></el-form-item>
+                <el-form-item label="民族"><el-input v-model="form.ethnicity" placeholder="如：汉族"></el-input></el-form-item>
+                <el-form-item label="学历"><el-select v-model="form.education" style="width:100%" clearable><el-option v-for="e in F.educations" :key="e" :label="e" :value="e"></el-option></el-select></el-form-item>
+                <el-form-item label="身份证号">
+                  <el-input v-model="form.idNumber" maxlength="18"></el-input>
+                  <div class="field-hint">上户前必须补全，否则发起合同时丙方栏无法带出</div>
+                </el-form-item>
+                <el-form-item label="身份证有效期至"><el-date-picker v-model="form.idUntil" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker></el-form-item>
+                <el-form-item label="身份证人像面"><el-button size="small" @click="uploadIdDoc('idFront', '身份证人像面')">{{ form.idFront || '上传照片' }}</el-button></el-form-item>
+                <el-form-item label="身份证国徽面"><el-button size="small" @click="uploadIdDoc('idBack', '身份证国徽面')">{{ form.idBack || '上传照片' }}</el-button></el-form-item>
+                <el-form-item label="头像">
+                  <el-button size="small" @click="uploadAvatar"><el-icon><Picture /></el-icon> {{ form.avatar ? '更换头像' : '上传头像' }}</el-button>
+                  <el-button v-if="form.avatar" link type="danger" size="small" @click="form.avatar = ''">清除</el-button>
+                </el-form-item>
+              </div>
+              </template>
+
+              <template v-else-if="editSection === 'contact'">
+              <div class="form-grid">
+                <el-form-item label="手机号" required>
+                  <el-input v-model="form.phone" maxlength="11"></el-input>
+                  <div class="field-hint">护理线索佣金的关联键，全站不可与他人重复</div>
+                </el-form-item>
+                <el-form-item label="现住址"><el-input v-model="form.address"></el-input></el-form-item>
+                <el-form-item label="婚姻状况"><el-select v-model="form.marital" style="width:100%" clearable><el-option v-for="m in F.maritalStatuses" :key="m" :label="m" :value="m"></el-option></el-select></el-form-item>
+                <el-form-item label="生育状况"><el-select v-model="form.fertility" style="width:100%" clearable><el-option v-for="ft in F.fertilities" :key="ft" :label="ft" :value="ft"></el-option></el-select></el-form-item>
+                <el-form-item v-if="form.fertility === '已育'" label="子女数"><el-input-number v-model="form.childrenCount" :min="1" :max="10" controls-position="right"></el-input-number></el-form-item>
+                <el-form-item label="紧急联系人"><el-input v-model="form.emergencyContact"></el-input></el-form-item>
+                <el-form-item label="联系电话"><el-input v-model="form.emergencyPhone"></el-input></el-form-item>
+                <el-form-item label="关系"><el-select v-model="form.emergencyRelation" style="width:100%" clearable><el-option v-for="r in F.emergencyRelations" :key="r" :label="r" :value="r"></el-option></el-select></el-form-item>
+              </div>
+              </template>
+
+              <template v-else-if="editSection === 'work'">
+              <el-divider content-position="left">匹配条件</el-divider>
+              <div class="form-grid">
+                <el-form-item label="是否吸烟"><el-switch v-model="form.smoke"></el-switch></el-form-item>
+                <el-form-item label="是否怕宠物"><el-select v-model="form.petFear" style="width:100%" clearable><el-option v-for="p in F.petFearOptions" :key="p" :label="p" :value="p"></el-option></el-select></el-form-item>
+                <el-form-item label="服务区域"><el-input v-model="form.area" placeholder="如：上海 · 浦东/徐汇"></el-input></el-form-item>
+                <el-form-item label="开车经验"><el-select v-model="form.driving" style="width:100%" clearable><el-option v-for="d in F.drivingOptions" :key="d" :label="d" :value="d"></el-option></el-select></el-form-item>
+                <el-form-item label="擅长菜系" class="grid-span-2">
+                  <el-select v-model="form.cuisines" multiple clearable style="width:100%"><el-option v-for="c in F.cuisineOptions" :key="c" :label="c" :value="c"></el-option></el-select>
+                </el-form-item>
+                <el-form-item label="语言能力" class="grid-span-2">
+                  <el-select v-model="form.languages" multiple clearable style="width:100%"><el-option v-for="l in F.languages" :key="l" :label="l" :value="l"></el-option></el-select>
+                </el-form-item>
+              </div>
+
+              <el-divider content-position="left">用工与状态</el-divider>
+              <el-form-item label="岗位" required>
+                <el-checkbox-group v-model="form.jobs">
+                  <el-checkbox v-for="j in F.jobs" :key="j" :value="j">{{ j }}</el-checkbox>
+                </el-checkbox-group>
+                <div class="field-hint">取消勾选会一并移除该岗位档案；管理老师、培训老师在各岗位档案里维护</div>
+              </el-form-item>
+              <div class="form-grid">
+                <el-form-item label="默认用工模式" required>
+                  <el-radio-group v-model="form.employment"><el-radio value="劳务合作">劳务合作</el-radio><el-radio value="员工制">员工制</el-radio></el-radio-group>
+                  <div class="field-hint">各岗位可在「岗位档案」里单独设置；这里是没有单独设置时的默认值</div>
+                </el-form-item>
+                <el-form-item v-if="form.employment === '劳务合作'" label="合作细分" required>
+                  <el-select v-model="form.employmentSub" style="width:100%" placeholder="劳务合作的签约形式">
+                    <el-option v-for="o in F.employmentSubOptions" :key="o" :label="o" :value="o"></el-option>
+                  </el-select>
+                  <div class="field-hint">签约制押金 2000、离册即退；合作制每单上户前交 500、下户即退</div>
+                </el-form-item>
+                <el-form-item v-if="form.employment === '劳务合作' && form.employmentSub === '签约制'" label="签约押金状态">
+                  <el-select v-model="form.depositStatus" style="width:100%" clearable placeholder="未交 / 已交 / 已退">
+                    <el-option v-for="o in F.depositStatusOptions" :key="o" :label="o" :value="o"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="工作状态" required>
+                  <el-select v-model="form.status" style="width:100%"><el-option v-for="s in F.statuses" :key="s.value" :label="s.label" :value="s.value"></el-option></el-select>
+                </el-form-item>
+                <el-form-item v-if="form.status === '停单'" label="停单原因">
+                  <el-input v-model="form.stopReason" placeholder="如：客诉停单 / 违规停单"></el-input>
+                </el-form-item>
+                <el-form-item v-if="form.status === '停单'" label="停单到期日">
+                  <el-date-picker v-model="form.stopUntil" type="date" value-format="YYYY-MM-DD" placeholder="到期后可恢复派单" style="width:100%"></el-date-picker>
+                </el-form-item>
+                <el-form-item label="状态变更时间"><el-date-picker v-model="form.statusChangedAt" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker></el-form-item>
+                <el-form-item label="档案创建时间"><el-input :value="form.archiveCreatedAt || '—'" disabled></el-input></el-form-item>
+                <el-form-item label="用工备注（内部看）" class="grid-span-2"><el-input v-model="form.employmentNote" type="textarea" :rows="2" placeholder="只给内部看：结算方式、接单偏好、代收说明等"></el-input></el-form-item>
+              </div>
+
+              <el-divider content-position="left">入职与来源</el-divider>
+              <div class="form-grid">
+                <el-form-item label="入职日期"><el-date-picker v-model="form.hireDate" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker></el-form-item>
+                <el-form-item label="入职渠道"><el-select v-model="form.hireChannel" style="width:100%" clearable><el-option v-for="c in F.hireChannels" :key="c" :label="c" :value="c"></el-option></el-select></el-form-item>
+                <el-form-item label="推荐人">
+                  <el-input v-model="form.referrerName" placeholder="谁介绍这个人进来的"></el-input>
+                  <div class="field-hint">护理线索佣金的归属对象，人级一份、不随岗位变</div>
+                </el-form-item>
+              </div>
+              <el-form-item label="从业经历">
+                <div class="exp-rows">
+                  <div class="exp-row" v-for="(w, i) in form.workHistory" :key="i">
+                    <el-input v-model="w.period" placeholder="时间段 2018-03 ~ 2020-02" style="width:190px"></el-input>
+                    <el-input v-model="w.company" placeholder="单位" style="width:150px"></el-input>
+                    <el-input v-model="w.role" placeholder="岗位" style="width:110px"></el-input>
+                    <el-input v-model="w.note" placeholder="备注" style="width:150px"></el-input>
+                    <el-button link type="danger" @click="form.workHistory.splice(i, 1)">删除</el-button>
+                  </div>
+                  <div><el-button size="small" @click="addWorkRow"><el-icon><Plus /></el-icon> 添加一段经历</el-button></div>
+                  <div class="field-hint">按时间从早到晚；最后一段一般是本公司</div>
+                </div>
+              </el-form-item>
+              </template>
+
+              <template v-else-if="editSection === 'pay'">
+              <div class="form-grid">
+                <el-form-item label="是否代收薪酬" class="grid-span-2">
+                  <el-switch v-model="form.salaryByProxy"></el-switch>
+                  <div class="field-hint">{{ form.salaryByProxy ? '收款人为他人：收款人四项、身份证正反面与委托文件均必填' : '收款人＝本人：姓名、身份证号、电话自动取本人档案' }}</div>
+                </el-form-item>
+                <el-form-item label="收款人姓名"><el-input v-model="form.payeeName" :disabled="!form.salaryByProxy" :placeholder="form.salaryByProxy ? '实际收款人' : '自动取本人姓名'"></el-input></el-form-item>
+                <el-form-item label="收款人身份证号"><el-input v-model="form.payeeIdNumber" :disabled="!form.salaryByProxy" maxlength="18" :placeholder="form.salaryByProxy ? '收款人身份证号' : '自动取本人证件号'"></el-input></el-form-item>
+                <el-form-item label="收款人电话"><el-input v-model="form.payeePhone" :disabled="!form.salaryByProxy" maxlength="11" :placeholder="form.salaryByProxy ? '收款人手机号' : '自动取本人手机号'"></el-input></el-form-item>
+                <el-form-item label="开户行"><el-input v-model="form.bankName"></el-input></el-form-item>
+                <el-form-item label="银行卡号"><el-input v-model="form.bankCard"></el-input></el-form-item>
+                <el-form-item label="身份证人像面"><el-button size="small" @click="uploadPayeeDoc('payeeIdFront', '身份证人像面')">{{ form.payeeIdFront || '上传照片' }}</el-button></el-form-item>
+                <el-form-item label="身份证国徽面"><el-button size="small" @click="uploadPayeeDoc('payeeIdBack', '身份证国徽面')">{{ form.payeeIdBack || '上传照片' }}</el-button></el-form-item>
+                <el-form-item v-if="form.salaryByProxy" label="委托文件" class="grid-span-2">
+                  <el-button size="small" @click="uploadPayeeDoc('delegateFile', '委托文件')">{{ form.delegateFile || '上传委托文件图片' }}</el-button>
+                  <div class="field-hint">代收薪酬必传</div>
+                </el-form-item>
+              </div>
+              </template>
+            </el-form>
+            <template #footer>
+              <el-button @click="staffDialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveStaff">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 编辑岗位档案 -->
+          <el-dialog v-model="profileDialogVisible" :title="'编辑' + editingJob + '岗位档案'" width="720px">
+            <el-form :model="profileForm" label-width="120px">
+              <!-- 分组与「岗位档案」页签的显示块同名同序：岗位简介 → 基本信息 → 能力与接单 → 资格证书 → 用户好评 -->
+              <el-divider content-position="left">岗位简介</el-divider>
+              <el-form-item label="简介内容"><el-input v-model="profileForm.resume" type="textarea" :rows="4"></el-input></el-form-item>
+
+              <el-divider content-position="left">基本信息</el-divider>
+              <div class="form-grid">
+                <el-form-item label="熟练度"><el-select v-model="profileForm.proficiency" style="width:100%" clearable placeholder="决定护理线索佣金"><el-option v-for="p in F.proficiencies" :key="p.value" :label="p.label" :value="p.value"></el-option></el-select></el-form-item>
+                <el-form-item label="该岗位年限"><el-input v-model="profileForm.workYears" placeholder="如：5年"></el-input></el-form-item>
+                <el-form-item label="已服务天数"><el-input-number v-model="profileForm.serviceDays" :min="0" :max="20000" :step="10" controls-position="right" style="width:100%"></el-input-number></el-form-item>
+                <el-form-item label="管理老师"><el-input v-model="profileForm.managerTeacher" placeholder="谁负责这个岗位的日常管理"></el-input></el-form-item>
+                <el-form-item label="培训老师"><el-input v-model="profileForm.trainerTeacher" placeholder="谁带教 / 培训这个岗位"></el-input></el-form-item>
+                <el-form-item label="用工模式">
+                  <el-select v-model="profileForm.employment" clearable style="width:100%" placeholder="该岗位的用工模式">
+                    <el-option label="劳务合作" value="劳务合作"></el-option>
+                    <el-option label="员工制" value="员工制"></el-option>
+                  </el-select>
+                  <div class="field-hint">跟岗位走；未设置时回落到人员的默认用工模式</div>
+                </el-form-item>
+                <el-form-item v-if="serviceLevelOptions.length" label="当前级别">
+                  <el-select v-model="profileForm.serviceLevel" clearable style="width:100%">
+                    <el-option v-for="l in serviceLevelOptions" :key="l" :label="l" :value="l"></el-option>
+                  </el-select>
+                  <div class="field-hint">单选；仅作档案记录与派单参考，降档接单不做限制</div>
+                </el-form-item>
+              </div>
+
+              <el-divider content-position="left">能力与接单</el-divider>
+              <el-form-item label="服务照片">
+                <div>
+                  <div class="photo-grid">
+                    <div class="photo-thumb" v-for="(p, pi) in profileForm.photos" :key="pi">
+                      <el-icon><Picture /></el-icon><span>{{ p }}</span>
+                      <el-button link type="danger" size="small" @click="profileForm.photos.splice(pi, 1)">移除</el-button>
+                    </div>
+                  </div>
+                  <el-button size="small" @click="addPhoto"><el-icon><Plus /></el-icon> 添加照片</el-button>
+                </div>
+              </el-form-item>
+              <el-form-item label="视频介绍">
+                <el-button size="small" @click="uploadVideo"><el-icon><VideoPlay /></el-icon> {{ profileForm.video ? '更换视频' : '上传视频' }}</el-button>
+                <el-button v-if="profileForm.video" link type="danger" size="small" @click="profileForm.video = ''">清除</el-button>
+                <span v-if="profileForm.video" class="field-hint" style="display:inline;margin-left:8px">{{ profileForm.video }}</span>
+              </el-form-item>
+              <div class="form-grid">
+                <el-form-item label="专业技能" class="grid-span-2">
+                  <el-select v-model="profileForm.skills" multiple clearable style="width:100%">
+                    <el-option-group v-for="g in skillGroupsOf(editingJob)" :key="g.label" :label="g.label">
+                      <el-option v-for="k in g.options" :key="k" :label="k" :value="k"></el-option>
+                    </el-option-group>
+                  </el-select>
+                  <div class="field-hint">按岗位各记一份（做月嫂与做育婴师的技能分开）；候选取该岗位技能字典，共 {{ skillCandidatesOf(editingJob).length }} 项</div>
+                </el-form-item>
+                <el-form-item v-if="orderTypeOptionsOf(editingJob).length" label="可接单类型" class="grid-span-2">
+                  <el-select v-model="profileForm.orderTypes" multiple clearable style="width:100%">
+                    <el-option v-for="o in orderTypeOptionsOf(editingJob)" :key="o" :label="o" :value="o"></el-option>
+                  </el-select>
+                  <div class="field-hint">按岗位各选一份；候选取该岗位的可接单类型字典，共 {{ orderTypeOptionsOf(editingJob).length }} 项</div>
+                </el-form-item>
+              </div>
+
+              <el-divider content-position="left">资格证书</el-divider>
+              <el-form-item label="证书清单">
+                <div class="cert-rows">
+                  <div class="cert-row" v-for="(c, i) in profileForm.certs" :key="i">
+                    <el-select v-model="c.name" placeholder="证书名称" clearable style="width:200px">
+                      <el-option v-for="o in certCandidates" :key="o" :label="o" :value="o"></el-option>
+                    </el-select>
+                    <div class="cert-edit-thumbs">
+                      <div class="cert-thumb" v-for="(p, pi) in c.photos" :key="pi" :title="p">
+                        <el-icon><Picture /></el-icon>
+                        <el-button link type="danger" size="small" @click="c.photos.splice(pi, 1)">移除</el-button>
+                      </div>
+                    </div>
+                    <el-button size="small" @click="addCertPhoto(c)">添加照片</el-button>
+                    <el-button link type="danger" @click="profileForm.certs.splice(i, 1)">删除证书</el-button>
+                  </div>
+                  <div><el-button size="small" @click="addCertRow"><el-icon><Plus /></el-icon> 添加证书</el-button></div>
+                  <div class="field-hint">按岗位各记一份，候选取该岗位的证名字典；一张证可传多张（正反面 / 多页），没传会在详情页标黄提醒</div>
+                </div>
+              </el-form-item>
+
+              <el-divider content-position="left">用户好评</el-divider>
+              <div class="review-edit-rows">
+                <div class="review-edit-row" v-for="(r, i) in profileForm.reviews" :key="i">
+                  <div class="review-edit-head">
+                    <el-input v-model="r.customer" placeholder="客户称呼（如 谢女士）" style="width:160px"></el-input>
+                    <el-input v-model="r.date" placeholder="2022.03.28" style="width:120px"></el-input>
+                    <el-button link type="danger" @click="profileForm.reviews.splice(i, 1)">删除好评</el-button>
+                  </div>
+                  <el-input v-model="r.text" type="textarea" :rows="2" placeholder="好评内容"></el-input>
+                  <div class="review-edit-photos">
+                    <el-tag v-for="(p, pi) in r.photos" :key="pi" closable :disable-transitions="true" @close="r.photos.splice(pi, 1)">{{ p }}</el-tag>
+                    <el-button size="small" @click="addReviewPhoto(r)">添加照片</el-button>
+                  </div>
+                </div>
+                <div><el-button size="small" @click="addReview"><el-icon><Plus /></el-icon> 添加好评</el-button></div>
+                <div class="field-hint">一位客户一条：文字 + 可选照片（原型为占位图）</div>
+              </div>
+            </el-form>
+            <template #footer>
+              <el-button @click="profileDialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveProfile">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 更新体检报告：五项各记一个有效期，就地改 -->
+          <el-dialog v-model="examDialogVisible" :title="'更新体检报告（' + (examEditingJob || shownJob) + '）'" width="520px">
+            <el-form :model="examForm" label-width="80px">
+              <el-form-item label="体检机构">
+                <el-input v-model="examOrgForm" placeholder="如：上海市第一妇婴保健院"></el-input>
+              </el-form-item>
+              <el-form-item label="报告编号">
+                <el-input v-model="examReportNoForm" placeholder="选填"></el-input>
+              </el-form-item>
+              <el-form-item v-for="(e, ei) in examForm" :key="ei" :label="e.name">
+                <el-date-picker v-model="e.until" type="date" value-format="YYYY-MM-DD" placeholder="有效期至" clearable style="width:100%"></el-date-picker>
+              </el-form-item>
+            </el-form>
+            <el-divider content-position="left">体检报告附件</el-divider>
+            <div class="photo-grid">
+              <div class="photo-thumb" v-for="(p, pi) in examPhotosForm" :key="pi">
+                <el-icon><Picture /></el-icon><span>{{ p }}</span>
+                <el-button link type="danger" size="small" @click="examPhotosForm.splice(pi, 1)">移除</el-button>
+              </div>
+            </div>
+            <el-button size="small" @click="addExamPhoto"><el-icon><Plus /></el-icon> 添加报告照片</el-button>
+            <div class="field-hint">五项可以一起做也可以分开做，报告按岗位上传、不按项目拆；任一项过期或 30 天内到期，都会在人员卡上汇总提示</div>
+            <template #footer>
+              <el-button @click="examDialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveExam">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 证书附件预览：原型只给占位 -->
+          <el-dialog v-model="certDialogVisible" :title="certCurrent.name + ' · 附件'" width="520px">
+            <div class="cert-preview">
+              <div class="cert-preview-box" v-for="(p, i) in certCurrent.photos" :key="i">
+                <el-icon><Picture /></el-icon>
+                <span>{{ p }}（演示占位）</span>
+              </div>
+            </div>
+            <template #footer>
+              <el-button @click="certDialogVisible = false">关闭</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        const F = SharedData.STAFF_FIELDS;
+
+        const getParam = (name) => {
+          const fromHash = new URLSearchParams(location.hash.replace(/^#/, '')).get(name);
+          if (fromHash) return fromHash;
+          return new URLSearchParams(location.search).get(name);
+        };
+        const wantId = Number(getParam('staffId')) || 0;
+        const list = SharedData.staffList();
+        // 深链只命中指定人员；带参但未命中给空态，绝不静默回退到别人
+        const cur = ref(wantId ? (list.find(s => s.id === wantId) || null) : list[0]);
+        const isEmpty = computed(() => !cur.value);
+        const activeTab = ref('profile');
+        // 岗位档案子页签：一次只渲染选中的岗位，默认取第一个
+        const activeJob = ref('');
+        const shownJob = computed(() => {
+          const js = (cur.value && cur.value.jobs) || [];
+          return js.includes(activeJob.value) ? activeJob.value : (js[0] || '');
+        });
+        const setJob = (j) => { activeJob.value = j; };
+
+        const maskId = (no) => {
+          const s = String(no || '');
+          if (!s) return '—';
+          return s.length <= 6 ? s : s.slice(0, 4) + '**********' + s.slice(-4);
+        };
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+
+        const age = computed(() => (cur.value ? SharedData.ageOf(cur.value.birthDate) : 0));
+        const STATUS_TEXT = { '待培训': { text: '待培训', type: 'info' }, '培训中': { text: '培训中', type: 'warning' }, '在册': { text: '在册', type: 'success' }, '停单': { text: '停单', type: 'danger' }, '长期锁档': { text: '长期锁档', type: 'primary' }, '离职': { text: '离职', type: 'info' } };
+        const statusMeta = computed(() => STATUS_TEXT[(cur.value || {}).status] || STATUS_TEXT['在册']);
+        const fertilityText = computed(() => {
+          const s = cur.value || {};
+          if (!s.fertility) return '—';
+          return s.fertility === '已育' ? ('已育（' + (s.childrenCount || 0) + ' 子）') : s.fertility;
+        });
+        // 收款人：不代收时回落本人档案，代收时用登记的收款人信息
+        const payee = computed(() => {
+          const s = cur.value || {};
+          const proxy = !!s.salaryByProxy;
+          const pick = (v, own, masked) => v ? (masked ? maskId(v) : v) : (proxy ? '未填' : (own ? (masked ? maskId(own) : own) : '—'));
+          return {
+            name: pick(s.payeeName, s.name, false),
+            idNumber: pick(s.payeeIdNumber, s.idNumber, true),
+            phone: pick(s.payeePhone, s.phone, false)
+          };
+        });
+        const jobTags = computed(() => (cur.value ? cur.value.jobs.map(j => ({
+          job: j,
+          serviceLevel: (cur.value.profiles[j] || {}).serviceLevel
+        })) : []));
+        const certFlags = computed(() => {
+          if (!cur.value) return [];
+          const jobs = cur.value.jobs || [];
+          const multi = jobs.length > 1;
+          const out = [];
+          // 体检跟岗位走：逐岗统计到期情况，多岗时带上岗位名区分
+          jobs.forEach(j => {
+            const saved = ((cur.value.profiles || {})[j] || {}).exams || [];
+            let exExpired = 0, exSoon = 0, exNone = 0;
+            F.examItems.forEach(n => {
+              const hit = saved.find(x => x.name === n);
+              const st = SharedData.certExpiry(hit ? (hit.until || '') : '').state;
+              if (st === 'expired') exExpired++; else if (st === 'expiring') exSoon++; else if (st === 'none') exNone++;
+            });
+            const pre = multi ? (j + ' ') : '';
+            if (exExpired) out.push({ type: 'danger', text: pre + '体检 ' + exExpired + ' 项已过期' });
+            if (exSoon) out.push({ type: 'warning', text: pre + '体检 ' + exSoon + ' 项将到期' });
+            if (exNone) out.push({ type: 'warning', text: pre + '体检 ' + exNone + ' 项未登记' });
+          });
+          return out;
+        });
+
+        // 体检报告：五项固定，缺项按未登记处理；只在「更新体检」弹窗里改，按岗位各存一份
+        // 体检 / 证书跟岗位走：以下均取「当前展示岗位」的档案（shownJob）
+        const examProfile = computed(() => profileOf(shownJob.value));
+        const examList = computed(() => {
+          const saved = (examProfile.value.exams) || [];
+          return F.examItems.map(n => {
+            const hit = saved.find(x => x.name === n);
+            return { name: n, until: hit ? (hit.until || '') : '' };
+          });
+        });
+        const examPhotos = computed(() => examProfile.value.examPhotos || []);
+        const examOrg = computed(() => examProfile.value.examOrg || '');
+        const examReportNo = computed(() => examProfile.value.examReportNo || '');
+        const profileCerts = computed(() => examProfile.value.certs || []);
+        const examDialogVisible = ref(false);
+        // 到期标签：el-tag 关掉过渡，改完日期即时出现/消失（页面在未可见标签页里过渡不触发，会看着像没刷新）
+        const examChip = (e) => {
+          const st = SharedData.certExpiry(e.until);
+          if (st.state === 'expired') return { show: true, type: 'danger', text: '已过期' };
+          if (st.state === 'expiring') return { show: true, type: 'warning', text: st.days + ' 天后到期' };
+          return { show: false, type: 'info', text: '' };
+        };
+        const examEditingJob = ref('');
+        const examForm = ref([]);
+        const examOrgForm = ref('');
+        const examReportNoForm = ref('');
+        // 体检报告附件：按岗位上传，不按五项拆（五项可一起做也可分开做）
+        const examPhotosForm = ref([]);
+        const openExam = (job) => {
+          examEditingJob.value = job || shownJob.value;
+          const p = profileOf(examEditingJob.value);
+          examForm.value = F.examItems.map(n => {
+            const hit = ((p.exams) || []).find(x => x.name === n);
+            return { name: n, until: hit ? (hit.until || '') : '' };
+          });
+          examOrgForm.value = p.examOrg || '';
+          examReportNoForm.value = p.examReportNo || '';
+          examPhotosForm.value = [...(p.examPhotos || [])];
+          examDialogVisible.value = true;
+        };
+        const addExamPhoto = () => {
+          examPhotosForm.value.push('体检报告 ' + (examPhotosForm.value.length + 1));
+          ElementPlus.ElMessage.success('已添加体检报告照片（演示占位）');
+        };
+        const saveExam = () => {
+          const job = examEditingJob.value;
+          if (!cur.value.profiles) cur.value.profiles = {};
+          if (!cur.value.profiles[job]) cur.value.profiles[job] = SharedData.emptyStaffProfile();
+          const p = cur.value.profiles[job];
+          p.exams = examForm.value.map(e => ({ name: e.name, until: e.until || '' }));
+          p.examOrg = examOrgForm.value;
+          p.examReportNo = examReportNoForm.value;
+          p.examPhotos = [...examPhotosForm.value];
+          SharedData.upsertStaff(cur.value);
+          examDialogVisible.value = false;
+          ElementPlus.ElMessage.success('已更新' + cur.value.name + '（' + job + '）的体检报告');
+        };
+
+        // 资格证书附件：一张证可多张图；原型用占位名演示，不做真实上传
+        const certDialogVisible = ref(false);
+        const certCurrent = ref({ name: '', photos: [] });
+        const previewCert = (c) => { certCurrent.value = { name: c.name || '资格证书', photos: [...(c.photos || [])] }; certDialogVisible.value = true; };
+        const addCertRow = () => { profileForm.value.certs.push({ name: '', photos: [] }); };
+        const addCertPhoto = (c) => {
+          if (!Array.isArray(c.photos)) c.photos = [];
+          c.photos.push('证书照片 ' + (c.photos.length + 1));
+          ElementPlus.ElMessage.success('已添加证书照片（演示占位）');
+        };
+
+        const profileOf = (job) => ((cur.value && cur.value.profiles) || {})[job] || {};
+        // 年限与已服务天数并成一格：年限是文本（如「8年」）、天数是数字（天），0 也算有效值；缺哪半就补一句未设置
+        const yearsDaysText = (p) => {
+          const y = (p && p.workYears) ? String(p.workYears) : '';
+          const hasDays = !!p && p.serviceDays !== undefined && p.serviceDays !== null && p.serviceDays !== '';
+          const d = hasDays ? Number(p.serviceDays) + ' 天' : '';
+          if (y && d) return y + ' · 已服务 ' + d;
+          if (y) return y + ' · 已服务天数未设置';
+          if (d) return '年限未设置 · 已服务 ' + d;
+          return '未设置';
+        };
+        // 用工模式跟岗位走：同一个人不同岗位可能不同，展示时逐岗并列；没有岗位值时回落到人员默认值
+        const employmentText = (s) => {
+          const src = s || cur.value || {};
+          // 劳务合作要带细分后缀（签约制 / 合作制），员工制不带
+          const withSub = (emp) => (emp === '劳务合作' && src.employmentSub) ? emp + ' · ' + src.employmentSub : emp;
+          const vals = (src.jobs || []).map(j => ({ job: j, emp: withSub(((src.profiles || {})[j] || {}).employment || src.employment || '') })).filter(x => x.emp);
+          if (!vals.length) return '未设置';
+          const uniq = [...new Set(vals.map(x => x.emp))];
+          if (uniq.length === 1) return uniq[0];
+          return vals.map(x => x.job + '·' + x.emp).join(' / ');
+        };
+        // 签约押金状态配色：已交绿 / 未交黄 / 已退灰
+        const depositType = (v) => ({ '已交': 'success', '未交': 'warning', '已退': 'info' }[v] || 'info');
+        const jobHasLevels = (job) => (SharedData.JOB_LEVELS[job] || []).length > 0;
+        // 可接单类型：候选按岗位给；岗位未配置候选时该行不出现
+        const orderTypeOptionsOf = (job) => (F.orderTypeOptions[job] || []);
+        // 专业技能：候选按岗位分组给（养老护工 6 类分组，月嫂 / 育婴师共用母婴护理一组）
+        const skillGroupsOf = (job) => SharedData.skillGroupsOf(job);
+        const skillCandidatesOf = (job) => SharedData.skillCandidatesOf(job);
+        // 技能显示：按该岗位技能字典的类别分行；只有一个类别（月嫂 / 育婴师）时不挂类别名；
+        // 档案里存了但已不在字典中的技能归到「其他」，不丢展示。
+        const skillsByGroup = (job) => {
+          const owned = (profileOf(job).skills) || [];
+          if (!owned.length) return [];
+          const named = skillGroupsOf(job).filter(g => g.label);
+          if (named.length <= 1) return [{ label: '', items: owned }];
+          const used = {};
+          const out = [];
+          named.forEach(g => {
+            const items = (g.options || []).filter(k => owned.indexOf(k) >= 0);
+            items.forEach(k => { used[k] = 1; });
+            if (items.length) out.push({ label: g.label, items });
+          });
+          const extra = owned.filter(k => !used[k]);
+          if (extra.length) out.push({ label: '其他', items: extra });
+          return out;
+        };
+
+        // 工资单与档期
+        const salaries = computed(() => (cur.value ? SharedData.salariesOfStaff(cur.value.name) : []));
+        const books = computed(() => {
+          if (!cur.value) return [];
+          return SharedData.orders().flatMap(o => {
+            const list = (o.schedules && o.schedules.length) ? o.schedules : (o.schedule ? [o.schedule] : []);
+            return list.filter(s => s.staffId === cur.value.id)
+              .map(s => ({ orderNo: o.orderNo, customer: o.customer, biz: o.biz, period: s.period, status: s.status, orderStatus: o.status }));
+          });
+        });
+        const salaryStatusText = { pending: '审批中', settled: '已通过', rejected: '已拒绝' };
+        const splitStatusType = (s) => ({ '已分账': 'success', '待分账': 'warning', '分账失败': 'danger', '不参与分账': 'info' }[s] || 'info');
+        const bookStatusText = (s) => ({ locked: '锁档', booked: '定档', serving: '服务中', completed: '完成' }[s] || s);
+        const bookStatusType = (s) => ({ locked: 'warning', booked: 'primary', serving: 'success', completed: 'info' }[s] || 'info');
+        const goSalary = (row) => { location.href = 'yuesao-manage.html#salaryNo=' + encodeURIComponent(row.code); };
+        const goSchedule = () => { location.href = 'schedule-manage.html'; };
+        const backToList = () => { location.href = 'yuesao-manage.html'; };
+        // 开通钱包：按钮常驻，原型不跳转、只提示去开通界面完成
+        const goWalletOpen = () => {
+          ElementPlus.ElMessage.info(cur.value.walletOpened
+            ? '钱包已开通；如需变更请前往「开通钱包」页面处理（原型仅提示，不跳转）'
+            : '请前往「开通钱包」页面完成开通（原型仅提示，不跳转）');
+        };
+
+        // 工作状态下拉：在册 / 待培训 / 培训中 / 长期锁档 / 离职（离职为终态，下拉整体禁用）
+        const STATUS_CONFIRM = {
+          '待培训': '改为待培训后，该人员不进入派单、锁档与合同丙方候选。',
+          '培训中': '改为培训中后，该人员不进入派单、锁档与合同丙方候选。',
+          '在册': '恢复在册后，该人员可正常派单。',
+          '长期锁档': '设为长期锁档后，该人员不再进入排期锁档、换人与合同丙方候选，已有档期不受影响。',
+          '离职': '离职是终态：档案归档，编号与手机号保留不释放，之后不再可派单。'
+        };
+        const setWorkStatus = (next) => {
+          if (!next || next === cur.value.status) return;
+          ElementPlus.ElMessageBox.confirm(
+            STATUS_CONFIRM[next] || ('工作状态改为「' + next + '」'),
+            cur.value.name + ' · 改为' + next,
+            { type: next === '离职' ? 'error' : 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
+          ).then(() => {
+            cur.value.status = next;
+            cur.value.statusChangedAt = new Date().toISOString().slice(0, 10);
+            SharedData.upsertStaff(cur.value);
+            ElementPlus.ElMessage.success(cur.value.name + ' 工作状态已改为「' + next + '」');
+          }).catch(() => {});
+        };
+
+        // 编辑人级信息：按模块拆 5 个入口，共用一份表单与保存逻辑
+        const staffDialogVisible = ref(false);
+        const editSection = ref('person');
+        const STAFF_DIALOG_TITLES = { person: '编辑个人资料', contact: '编辑联系与家庭', work: '编辑工作信息', pay: '编辑收款信息' };
+        const staffDialogTitle = computed(() => STAFF_DIALOG_TITLES[editSection.value] || '编辑');
+        const SECTION_FIELDS = {
+          person: ['name', 'gender', 'birthDate', 'zodiac', 'constellation', 'nativePlace', 'ethnicity', 'education', 'idNumber', 'idUntil', 'idFront', 'idBack', 'avatar', 'bio', 'bioTags', 'lifePhotos'],
+          contact: ['phone', 'address', 'marital', 'fertility', 'childrenCount', 'emergencyContact', 'emergencyPhone', 'emergencyRelation'],
+          work: ['jobs', 'employment', 'employmentSub', 'depositStatus', 'status', 'statusChangedAt', 'stopReason', 'stopUntil', 'employmentNote', 'smoke', 'petFear', 'area', 'driving', 'cuisines', 'languages', 'hireDate', 'hireChannel', 'referrerName', 'workHistory'],
+          pay: ['salaryByProxy', 'payeeName', 'payeeIdNumber', 'payeePhone', 'bankName', 'bankCard', 'payeeIdFront', 'payeeIdBack', 'delegateFile']
+        };
+        const form = ref({});
+        const editStaff = (section = 'person') => {
+          editSection.value = section;
+          form.value = JSON.parse(JSON.stringify(cur.value));
+          if (!Array.isArray(form.value.languages)) form.value.languages = [];
+          if (!Array.isArray(form.value.cuisines)) form.value.cuisines = [];
+          if (!Array.isArray(form.value.lifePhotos)) form.value.lifePhotos = [];
+          if (!Array.isArray(form.value.bioTags)) form.value.bioTags = [];
+          if (!Array.isArray(form.value.workHistory)) form.value.workHistory = [];
+          staffDialogVisible.value = true;
+        };
+        // 生活照片与从业经历：原型都用占位数据演示
+        const addLifePhoto = () => {
+          form.value.lifePhotos.push('生活照 ' + (form.value.lifePhotos.length + 1));
+          ElementPlus.ElMessage.success('已添加生活照片（演示占位）');
+        };
+        const addWorkRow = () => { form.value.workHistory.push({ period: '', company: '', role: '', note: '' }); };
+        // 属相 / 星座：出生日期变动时只在空值时带出，不覆盖已手改的值
+        const autoSigns = () => {
+          const b = form.value.birthDate;
+          if (!b) return;
+          if (!form.value.zodiac) form.value.zodiac = SharedData.zodiacOf(b);
+          if (!form.value.constellation) form.value.constellation = SharedData.constellationOf(b);
+        };
+        // 头像：原型用内联 SVG 占位图演示（无真实上传）
+        const uploadAvatar = () => {
+          const ch = (form.value.name || '头').charAt(0);
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#409eff"/><text x="60" y="76" font-size="52" text-anchor="middle" fill="#ffffff">' + ch + '</text></svg>';
+          form.value.avatar = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+          ElementPlus.ElMessage.success('已上传头像（演示占位图）');
+        };
+        // 收款凭证类图片：原型只记上传状态，不接真实上传
+        const uploadPayeeDoc = (key, label) => {
+          form.value[key] = '已上传（' + new Date().toISOString().slice(0, 10) + '）';
+          ElementPlus.ElMessage.success(label + '已上传（演示占位）');
+        };
+        // 本人身份证正反面：同样只记上传状态
+        const uploadIdDoc = (key, label) => {
+          form.value[key] = '已上传（' + new Date().toISOString().slice(0, 10) + '）';
+          ElementPlus.ElMessage.success(label + '已上传（演示占位）');
+        };
+        const saveStaff = () => {
+          const sec = editSection.value;
+          const f = form.value;
+          if (sec === 'person') {
+            if (!f.name) { ElementPlus.ElMessage.warning('请填写姓名'); return; }
+            const idNumber = String(f.idNumber || '').trim().toUpperCase();
+            if (idNumber && !/^\d{17}[\dX]$/.test(idNumber)) { ElementPlus.ElMessage.warning('身份证号应为 18 位（末位可为 X）'); return; }
+            f.idNumber = idNumber;
+          }
+          if (sec === 'contact') {
+            const phone = String(f.phone || '').trim();
+            if (!phone) { ElementPlus.ElMessage.warning('请填写手机号'); return; }
+            const dup = list.find(s => s.phone === phone && s.id !== cur.value.id);
+            if (dup) { ElementPlus.ElMessage.warning('手机号与护理人员「' + dup.name + '」重复，线索佣金将无法匹配'); return; }
+            f.phone = phone;
+          }
+          if (sec === 'work') {
+            if (!f.jobs.length) { ElementPlus.ElMessage.warning('请至少选择一个岗位'); return; }
+            if (!f.employment) { ElementPlus.ElMessage.warning('请选择用工模式（劳务合作 / 员工制）'); return; }
+            // 劳务合作必须选细分；押金状态只对签约制有意义，其余情况清空避免脏值
+            if (f.employment === '劳务合作' && !f.employmentSub) { ElementPlus.ElMessage.warning('劳务合作需选择合作细分（签约制 / 合作制）'); return; }
+            if (f.employment !== '劳务合作') { f.employmentSub = ''; f.depositStatus = ''; }
+            else if (f.employmentSub !== '签约制') { f.depositStatus = ''; }
+          }
+          if (sec === 'pay') {
+            // 收款与发薪：身份证正反面不分代收一律必传；代收还要填全收款人三项并传委托文件
+            if (!f.payeeIdFront || !f.payeeIdBack) { ElementPlus.ElMessage.warning('需上传收款人身份证人像面与国徽面（不代收即本人证件照）'); return; }
+            if (f.salaryByProxy) {
+              const pid = String(f.payeeIdNumber || '').trim().toUpperCase();
+              if (!f.payeeName || !pid || !f.payeePhone) { ElementPlus.ElMessage.warning('代收薪酬需填全收款人姓名、身份证号与电话'); return; }
+              if (!f.delegateFile) { ElementPlus.ElMessage.warning('代收薪酬需上传委托文件图片'); return; }
+              f.payeeIdNumber = pid;
+            } else {
+              f.payeeName = ''; f.payeeIdNumber = ''; f.payeePhone = ''; f.delegateFile = '';
+            }
+          }
+          // 只回写当前模块的字段，避免把别的模块的旧值覆盖回去
+          (SECTION_FIELDS[sec] || []).forEach(k => {
+            cur.value[k] = f[k] === undefined ? '' : JSON.parse(JSON.stringify(f[k]));
+          });
+          if (sec === 'work') {
+            const keep = cur.value.profiles || {};
+            const profiles = {};
+            f.jobs.forEach(j => { profiles[j] = keep[j] || SharedData.emptyStaffProfile(); });
+            cur.value.profiles = profiles;
+          }
+          SharedData.upsertStaff(cur.value);
+          staffDialogVisible.value = false;
+          ElementPlus.ElMessage.success('已保存' + cur.value.name + '的' + staffDialogTitle.value.replace(/^编辑/, ''));
+        };
+
+        // 编辑岗位档案
+        const profileDialogVisible = ref(false);
+        const editingJob = ref('');
+        const profileForm = ref(SharedData.emptyStaffProfile());
+        const serviceLevelOptions = computed(() => SharedData.JOB_LEVELS[editingJob.value] || []);
+        // 证书候选按当前编辑的岗位取（月嫂 / 育婴师 / 养老护工各有自己的证名字典）
+        const certCandidates = computed(() => F.certOptions[editingJob.value] || []);
+        const editProfile = (job) => {
+          editingJob.value = job;
+          const src = (cur.value.profiles || {})[job] || {};
+          profileForm.value = {
+            ...SharedData.emptyStaffProfile(), ...src,
+            employment: src.employment || cur.value.employment || '',
+            serviceLevel: src.serviceLevel || '',
+            skills: [...(src.skills || [])],
+            orderTypes: [...(src.orderTypes || [])],
+            photos: [...(src.photos || [])],
+            reviews: (src.reviews || []).map(r => ({ ...r, photos: [...(r.photos || [])] })),
+            certs: (src.certs || []).map(c => ({ name: c.name || '', photos: [...(c.photos || [])] })),
+            exams: (src.exams || []).map(e => ({ name: e.name, until: e.until || '' })),
+            examPhotos: [...(src.examPhotos || [])],
+            examOrg: src.examOrg || '',
+            examReportNo: src.examReportNo || ''
+          };
+          profileDialogVisible.value = true;
+        };
+        // 服务照片 / 视频：原型用占位名与上传时间演示，不接真实文件
+        const addPhoto = () => {
+          profileForm.value.photos.push('服务照片 ' + (profileForm.value.photos.length + 1));
+          ElementPlus.ElMessage.success('已添加服务照片（演示占位）');
+        };
+        const uploadVideo = () => {
+          profileForm.value.video = '已上传（' + new Date().toISOString().slice(0, 10) + '）';
+          ElementPlus.ElMessage.success('视频介绍已上传（演示占位）');
+        };
+        // 用户好评：一条＝客户称呼 + 日期 + 文字 + 可选照片
+        const addReview = () => { profileForm.value.reviews.push({ customer: '', date: '', text: '', photos: [] }); };
+        const addReviewPhoto = (r) => {
+          if (!Array.isArray(r.photos)) r.photos = [];
+          r.photos.push('好评照片 ' + (r.photos.length + 1));
+          ElementPlus.ElMessage.success('已添加好评照片（演示占位）');
+        };
+        // 原型没有真实播放器，点卡片只给一次占位反馈
+        const previewVideo = (job) => { ElementPlus.ElMessage.info(job + '视频介绍：演示占位，真实版本在此播放'); };
+        // 视频卡片角标只留日期，「已上传（2026-07-02）」取成 2026-07-02
+        const shortDate = (v) => { const m = String(v || '').match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] : String(v || ''); };
+        const saveProfile = () => {
+          if (!cur.value.profiles) cur.value.profiles = {};
+          cur.value.profiles[editingJob.value] = {
+            ...profileForm.value,
+            serviceLevel: profileForm.value.serviceLevel || '',
+            skills: [...(profileForm.value.skills || [])],
+            orderTypes: [...(profileForm.value.orderTypes || [])],
+            photos: [...(profileForm.value.photos || [])],
+            reviews: (profileForm.value.reviews || []).map(r => ({ ...r, photos: [...(r.photos || [])] })),
+            certs: (profileForm.value.certs || []).map(c => ({ name: c.name || '', photos: [...(c.photos || [])] })),
+            exams: (profileForm.value.exams || []).map(e => ({ name: e.name, until: e.until || '' })),
+            examPhotos: [...(profileForm.value.examPhotos || [])],
+            examOrg: profileForm.value.examOrg || '',
+            examReportNo: profileForm.value.examReportNo || ''
+          };
+          SharedData.upsertStaff(cur.value);
+          profileDialogVisible.value = false;
+          ElementPlus.ElMessage.success('已保存' + editingJob.value + '岗位档案');
+        };
+
+        // #staffId=1&edit=1 直达并打开编辑弹窗
+        if (cur.value && getParam('edit') === '1') editStaff();
+
+        return {
+          F, cur, isEmpty, wantId, activeTab, age, statusMeta, fertilityText, payee, jobTags, certFlags,
+          activeJob, shownJob, setJob,
+          maskId, money, profileOf, yearsDaysText, employmentText, depositType, jobHasLevels, orderTypeOptionsOf, skillGroupsOf, skillCandidatesOf, skillsByGroup,
+          examList, examChip, examDialogVisible, examForm, examOrgForm, examReportNoForm, examPhotosForm, addExamPhoto, openExam, saveExam,
+          examPhotos, examOrg, examReportNo, profileCerts,
+          salaries, books, salaryStatusText, splitStatusType, bookStatusText, bookStatusType,
+          goSalary, goSchedule, backToList, goWalletOpen, setWorkStatus,
+          staffDialogVisible, editSection, staffDialogTitle, form, editStaff, saveStaff, autoSigns, uploadAvatar, uploadPayeeDoc, uploadIdDoc, addLifePhoto, addWorkRow,
+          certDialogVisible, certCurrent, previewCert, addCertRow, addCertPhoto,
+          profileDialogVisible, editingJob, profileForm, serviceLevelOptions, certCandidates, editProfile, saveProfile, addPhoto, uploadVideo, previewVideo, shortDate, addReview, addReviewPhoto
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

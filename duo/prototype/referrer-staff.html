@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>推荐人管理（护理）</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：推荐护理人员管理 */
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .amount-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .ref-name { font-weight: 600; color: var(--pg-text); }
+    .ref-sub { font-size: 12px; color: var(--pg-text-secondary); margin-top: 2px; }
+    .muted { color: var(--pg-text-secondary); font-size: 12px; }
+    .cell-sub { font-size: 11px; color: var(--pg-text-secondary); margin-top: 2px; }
+
+    /* 天数进度 */
+    .progress { display: flex; align-items: center; gap: 8px; }
+    .progress .bar { width: 80px; height: 6px; background: #eef1f6; border-radius: 999px; overflow: hidden; }
+    .progress .bar i { display: block; height: 100%; background: var(--pg-primary); border-radius: 999px; }
+    .progress.full .bar i { background: var(--pg-success); }
+    .progress .txt { font-size: 12px; color: var(--pg-text); font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('referrer-staff', {
+      title: '推荐人管理（护理）',
+      breadcrumb: '人员管理 / 推荐人管理（护理）'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">推荐人管理（护理）
+                <span class="head-hint">推荐月嫂/育婴师/养老护工入职；线索手机号与工资单手机号匹配，累计满 26 天达成并生成佣金审批单，每线索仅结算 1 次</span>
+              </span>
+            </div>
+            <div class="card-body">
+              <el-tabs v-model="activeTab" type="border-card">
+                <!-- Tab 1: 推荐人列表 -->
+                <el-tab-pane label="推荐人列表" name="list">
+                  <div class="filter-bar">
+                    <el-input v-model="keyword" placeholder="推荐人姓名 / 手机号" clearable style="width: 220px">
+                      <template #prefix><el-icon><Search /></el-icon></template>
+                    </el-input>
+                    <el-select v-model="channelFilter" placeholder="所属机构(渠道)" clearable style="width: 180px">
+                      <el-option v-for="c in channelOptions" :key="c" :label="c" :value="c"></el-option>
+                      <el-option label="个人（非渠道）" value="__personal__"></el-option>
+                    </el-select>
+                  </div>
+
+                  <el-table :data="pagedData" style="width: 100%">
+                    <el-table-column label="推荐人" min-width="160">
+                      <template #default="{ row }">
+                        <div class="ref-name">{{ row.name }}</div>
+                        <div class="ref-sub">{{ row.phone }}</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="所属机构(渠道)" min-width="140">
+                      <template #default="{ row }">
+                        <span v-if="row.channel">{{ row.channel }}</span>
+                        <span v-else class="muted">个人（非渠道）</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="结算路径" width="110">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.channel ? 'primary' : 'warning'" effect="plain">{{ row.channel ? '机构线下' : '个人钱包' }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="推荐人数" width="100" align="center">
+                      <template #default="{ row }">
+                        <el-tag type="success" effect="plain">{{ reachedCountOf(row.name) }} 人</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="已结算人数" width="100" align="center">
+                      <template #default="{ row }">
+                        <el-tag type="primary" effect="plain">{{ settledCountOf(row.name) }} 人</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="钱包" width="90" align="center">
+                      <template #default="{ row }">
+                        <el-tag v-if="!row.channel" size="small" :type="row.walletOpened ? 'success' : 'warning'" effect="light">{{ row.walletOpened ? '已开通' : '未开通' }}</el-tag>
+                        <span v-else class="muted">—</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="150" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
+                        <el-button v-if="!row.channel" link type="warning" @click="goWalletOpen(row)">{{ row.walletOpened ? '钱包管理' : '开通钱包' }}</el-button>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">暂无推荐人数据</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="currentPage"
+                      :page-size="pageSize"
+                      :total="filteredData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+
+                <!-- Tab 2: 结算明细 -->
+                <el-tab-pane label="结算明细" name="leads">
+                  <div class="filter-bar" style="flex-wrap:wrap;row-gap:10px">
+                    <el-select v-model="fChannel" placeholder="全部机构" clearable style="width: 160px">
+                      <el-option v-for="c in channelOptions" :key="c" :label="c" :value="c"></el-option>
+                      <el-option label="个人（非渠道）" value="__personal__"></el-option>
+                    </el-select>
+                    <el-select v-model="fPath" placeholder="全部结算路径" clearable style="width: 150px">
+                      <el-option label="机构线下（渠道）" value="机构线下"></el-option>
+                      <el-option label="个人钱包（非渠道）" value="个人钱包"></el-option>
+                    </el-select>
+                    <el-select v-model="fTeacher" placeholder="全部推荐人" clearable style="width: 140px">
+                      <el-option v-for="t in teacherOptions" :key="t" :label="t" :value="t"></el-option>
+                    </el-select>
+                    <el-select v-model="fReg" placeholder="全部入册状态" clearable style="width: 130px">
+                      <el-option label="已入册" value="已入册"></el-option>
+                      <el-option label="未入册" value="未入册"></el-option>
+                    </el-select>
+                    <el-select v-model="fAchieve" placeholder="全部达成状态" clearable style="width: 130px">
+                      <el-option label="待达成" value="待达成"></el-option>
+                      <el-option label="已达成" value="已达成"></el-option>
+                    </el-select>
+                    <el-select v-model="fSettle" placeholder="全部结算状态" clearable style="width: 130px">
+                      <el-option label="未结算" value="未结算"></el-option>
+                      <el-option label="已结算" value="已结算"></el-option>
+                    </el-select>
+                    <el-input v-model="fKeyword" placeholder="线索姓名 / 推荐人" clearable style="width: 180px"></el-input>
+                    <el-button type="primary" size="small" @click="batchSettle" :disabled="!canBatch">批量标记已结算{{ selectedLeads.length ? '（' + selectedLeads.length + '）' : '' }}</el-button>
+                    <el-button size="small" plain @click="runMatch">执行匹配</el-button>
+                  </div>
+                  <div class="muted" style="margin:6px 0 10px">上次匹配：2026-09-27 09:12（命中工资单 96 张 · 新增达成 3 条，已自动生成 3 张佣金审批单：个人钱包 1 张系统自动审批通过、机构线下 2 张待财务审批）· 每月 18 / 28 结算日后手动执行</div>
+
+                  <el-table :data="pagedLeads" style="width: 100%" @selection-change="handleLeadSelection">
+                    <el-table-column type="selection" width="45" :selectable="canSelectLead"></el-table-column>
+                    <el-table-column label="线索(护理人员)" width="110">
+                      <template #default="{ row }">
+                        <div style="font-weight:600">{{ row.name }}</div>
+                        <div v-if="row.job" style="font-size:12px;color:var(--pg-text-secondary)">{{ row.job }}</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="phone" label="手机号" width="120"></el-table-column>
+                    <el-table-column label="熟练度" width="90">
+                      <template #default="{ row }">
+                        <el-tag v-if="row.type" size="small" :type="row.type === '新手' ? 'primary' : 'success'" effect="plain">{{ row.type }}</el-tag>
+                        <span v-else class="muted">签约后确定</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="teacher" label="推荐人" width="90"></el-table-column>
+                    <el-table-column label="所属机构(渠道)" width="120">
+                      <template #default="{ row }">
+                        <span v-if="row.channel">{{ row.channel }}</span>
+                        <span v-else class="muted">个人（非渠道）</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="结算路径" width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.channel ? 'primary' : 'warning'" effect="plain">{{ row.channel ? '机构线下' : '个人钱包' }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="bindTime" label="创建时间" width="110"></el-table-column>
+                    <el-table-column label="入册" width="110">
+                      <template #default="{ row }">
+                        <template v-if="row.regTime">
+                          <el-tag size="small" type="success" effect="plain">已入册</el-tag>
+                          <div class="cell-sub">{{ row.regTime }}</div>
+                        </template>
+                        <el-tag v-else size="small" type="info" effect="plain">未入册</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="工资单累计天数" width="150">
+                      <template #default="{ row }">
+                        <div class="progress" :class="{ full: daysOf(row) >= 26 }">
+                          <div class="bar"><i :style="{ width: Math.min(100, Math.round(daysOf(row) / 26 * 100)) + '%' }"></i></div>
+                          <span class="txt">{{ daysOf(row) }} / 26 天</span>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="结算金额" width="130" align="right">
+                      <template #default="{ row }">
+                        <template v-if="!row.regTime">
+                          <span class="muted">—</span>
+                          <div class="cell-sub">签约入册时定价</div>
+                        </template>
+                        <template v-else>
+                          <span class="amount-cell" :style="{ color: statusOf(row) === '待达成' ? 'var(--pg-text-secondary)' : 'var(--pg-text)' }">{{ money(amountOf(row)) }}</span>
+                          <el-tag v-if="campaignOf(row)" size="small" type="danger" effect="plain" style="margin-left:4px" :title="campaignOf(row)">活动</el-tag>
+                          <div v-if="statusOf(row) === '待达成'" class="cell-sub">{{ campaignOf(row) ? '按「' + campaignOf(row) + '」锁定' : '按默认价锁定' }}</div>
+                        </template>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="达成状态" width="110">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="achieveStatusOf(row) === '已达成' ? 'success' : 'info'" effect="light">{{ achieveStatusOf(row) }}</el-tag>
+                        <div v-if="achieveStatusOf(row) === '已达成'" class="cell-sub">{{ reachDateOf(row) }} 达成</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="结算状态" width="110">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.settled ? 'success' : 'info'" effect="light">{{ settleStatusOf(row) }}</el-tag>
+                        <div v-if="row.settled" class="cell-sub">{{ row.settleTime }} · {{ row.settleBy }}</div>
+                        <div v-else-if="!row.channel && achieveStatusOf(row) === '已达成'" class="cell-sub">分账成功后自动更新</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="170" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="openRecords(row)">工资单明细</el-button>
+                        <template v-if="achieveStatusOf(row) === '已达成' && !row.settled">
+                          <el-button v-if="row.channel && approvalOf(row) && approvalOf(row).status === '已通过'" link type="primary" @click="askSettle([row])">标记已结算</el-button>
+                          <el-button v-else-if="!row.channel && approvalOf(row) && approvalOf(row).status === '已通过'" link type="primary" @click="goApprove('已通过')">去分账</el-button>
+                          <el-button v-else-if="approvalOf(row) && approvalOf(row).status === '审批中'" link type="warning" @click="goApprove('审批中')">审批单待审批</el-button>
+                          <el-button v-else-if="approvalOf(row) && approvalOf(row).status === '已拒绝'" link type="danger" @click="goApprove('已拒绝')">审批单已拒绝</el-button>
+                        </template>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">没有符合条件的线索</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="leadPage"
+                      :page-size="leadPageSize"
+                      :total="filteredLeads.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+
+                <!-- Tab 3: 佣金审批单 -->
+                <el-tab-pane label="佣金审批单" name="approvals">
+                  <div class="filter-bar" style="flex-wrap:wrap;row-gap:10px">
+                    <el-select v-model="fApPath" placeholder="全部结算路径" clearable style="width: 150px">
+                      <el-option label="机构线下（渠道）" value="机构线下"></el-option>
+                      <el-option label="个人钱包（非渠道）" value="个人钱包"></el-option>
+                    </el-select>
+                    <el-select v-model="fApStatus" placeholder="全部审核状态" clearable style="width: 130px">
+                      <el-option v-for="s in ['审批中','已通过','已拒绝']" :key="s" :label="s" :value="s"></el-option>
+                    </el-select>
+                    <el-select v-model="fApSplit" placeholder="全部分账状态" clearable style="width: 140px">
+                      <el-option v-for="s in ['待分账','已分账','分账失败','不参与分账']" :key="s" :label="s" :value="s"></el-option>
+                    </el-select>
+                    <el-input v-model="fApKw" placeholder="审批单号 / 线索 / 推荐人" clearable style="width: 200px"></el-input>
+                    <span class="muted" style="margin-left:auto">线索达成后自动生成审批单：个人钱包路径系统自动审批通过，审批通过后在本页签执行分账；机构线下路径需财务审批，不参与分账</span>
+                  </div>
+
+                  <el-table :data="pagedApprovals" style="width: 100%">
+                    <el-table-column label="审批单号" width="150">
+                      <template #default="{ row }"><span style="font-family:monospace;font-size:13px">{{ row.no }}</span></template>
+                    </el-table-column>
+                    <el-table-column prop="createdAt" label="生成时间" width="110"></el-table-column>
+                    <el-table-column label="线索(护理人员)" width="110">
+                      <template #default="{ row }">
+                        <div style="font-weight:600">{{ row.leadName }}</div>
+                        <div class="cell-sub">{{ row.phone }}</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="熟练度" width="90">
+                      <template #default="{ row }">
+                        <el-tag v-if="row.type" size="small" :type="row.type === '新手' ? 'primary' : 'success'" effect="plain">{{ row.type }}</el-tag>
+                        <span v-else class="muted">—</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="推荐人" width="120">
+                      <template #default="{ row }">
+                        <div>{{ row.teacher }}</div>
+                        <div class="cell-sub">{{ row.channel || '个人（非渠道）' }}</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="结算路径" width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.channel ? 'primary' : 'warning'" effect="plain">{{ row.channel ? '机构线下' : '个人钱包' }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="锁定金额" width="100" align="right">
+                      <template #default="{ row }">
+                        <span class="amount-cell">{{ money(row.amount) }}</span>
+                        <el-tag v-if="row.campaign" size="small" type="danger" effect="plain" style="margin-left:4px" :title="row.campaign">活动</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="出资订单" width="140">
+                      <template #default="{ row }">
+                        <el-button v-if="row.fundingOrder" link type="primary" @click="jumpOrder(row.fundingOrder)">{{ row.fundingOrder }}</el-button>
+                        <span v-else class="muted">—（线下打款）</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="审核状态" width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="apStatusType(row.status)" effect="light">{{ row.status }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="分账状态" width="110">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="splitStatusType(leadById(row.leadId) ? splitStatusOf(leadById(row.leadId)) : '不参与分账')" effect="light">{{ leadById(row.leadId) ? splitStatusOf(leadById(row.leadId)) : '不参与分账' }}</el-tag>
+                        <div v-if="leadById(row.leadId) && splitStatusOf(leadById(row.leadId)) === '分账失败'" class="cell-sub">可重新发起</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="审批人" width="130">
+                      <template #default="{ row }">
+                        <template v-if="row.approver">
+                          <div>{{ row.approver }}</div>
+                          <div class="cell-sub">{{ row.approveTime }}</div>
+                        </template>
+                        <span v-else class="muted">—</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="140" fixed="right">
+                      <template #default="{ row }">
+                        <template v-if="row.status === '审批中'">
+                          <el-button link type="success" @click="approveAp(row)">通过</el-button>
+                          <el-button link type="danger" @click="rejectAp(row)">拒绝</el-button>
+                        </template>
+                        <el-button v-else-if="row.status === '已通过' && !row.channel && leadById(row.leadId) && !leadById(row.leadId).settled" link type="primary" @click="askSplit(leadById(row.leadId))">{{ leadById(row.leadId).splitFailed ? '重新发起分账' : '执行分账' }}</el-button>
+                        <span v-else class="muted">—</span>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">暂无佣金审批单</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="apPage"
+                      :page-size="apPageSize"
+                      :total="filteredApprovals.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </div>
+
+          <!-- 新增/编辑推荐人 -->
+          <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑推荐人' : '新增推荐人'" width="520px">
+            <el-form :model="form" label-width="100px">
+              <el-form-item label="姓名" required>
+                <el-input v-model="form.name" placeholder="推荐人姓名"></el-input>
+              </el-form-item>
+              <el-form-item label="手机号" required>
+                <el-input v-model="form.phone" placeholder="11 位手机号" maxlength="11"></el-input>
+              </el-form-item>
+              <el-form-item label="所属机构(渠道)">
+                <el-select v-model="form.channel" placeholder="个人（非渠道）" clearable style="width:100%">
+                  <el-option v-for="c in channelOptions" :key="c" :label="c" :value="c"></el-option>
+                </el-select>
+                <div style="font-size:12px;color:var(--pg-text-secondary);margin-top:4px">绑定机构 = 渠道线索（审批通过后与机构线下对账打款，人工标记已结算）；不绑 = 非渠道（审批单系统自动通过，执行分账后入钱包余额）。</div>
+              </el-form-item>
+              <el-form-item label="收款账户">
+                <el-input v-model="form.account" placeholder="如：招商银行 **** 6688 / 支付宝账号"></el-input>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="dialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveData">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 工资单匹配明细弹窗 -->
+          <el-dialog v-model="recordsVisible" title="工资单匹配明细" width="720px">
+            <div v-if="curLead.id" style="font-size:13px;line-height:2;color:var(--pg-text-secondary);margin-bottom:12px">
+              线索：<b style="color:var(--pg-text)">{{ curLead.name }}</b>（{{ curLead.phone }}）　
+              推荐人：<b style="color:var(--pg-text)">{{ curLead.teacher }}</b> · {{ curLead.channel || '个人（非渠道）' }}<br>
+              结算路径：<b style="color:var(--pg-text)">{{ curLead.channel ? '机构线下（审批通过后对账打款，人工标记）' : '个人钱包（审批单自动通过，执行分账入余额，用户发起提现申请到卡）' }}</b><br>
+              入册：<b style="color:var(--pg-text)">{{ curLead.regTime ? '已入册（' + curLead.regTime + ' 签约）' : '未入册（未签合作协议）' }}</b>　
+              累计天数：<b :style="{ color: daysOf(curLead) >= 26 ? 'var(--pg-success)' : 'var(--pg-primary)' }">{{ daysOf(curLead) }} 天</b> / 26 天　
+              达成状态：<b style="color:var(--pg-text)">{{ achieveStatusOf(curLead) }}</b>　
+              佣金审批单：<b style="color:var(--pg-text)">{{ approvalOf(curLead) ? approvalOf(curLead).no + ' · ' + approvalOf(curLead).status : '未生成' }}</b>　
+              结算状态：<b style="color:var(--pg-text)">{{ settleStatusOf(curLead) }}</b>
+            </div>
+            <el-table :data="curLead.records || []" size="small" style="width:100%">
+              <el-table-column label="订单号" width="140">
+                <template #default="{ row }"><el-button link type="primary" @click="jumpOrder(row.orderNo)">{{ row.orderNo }}</el-button></template>
+              </el-table-column>
+              <el-table-column label="工资单号" width="130">
+                <template #default="{ row }"><el-button link type="primary" @click="jumpSalary(row.salaryNo)">{{ row.salaryNo }}</el-button></template>
+              </el-table-column>
+              <el-table-column prop="employer" label="雇主" min-width="140"></el-table-column>
+              <el-table-column prop="period" label="服务周期" width="180"></el-table-column>
+              <el-table-column label="计薪天数" width="90" align="right">
+                <template #default="{ row }">{{ row.days }} 天</template>
+              </el-table-column>
+              <template #empty>
+                <div style="padding:16px;color:var(--pg-text-secondary)">暂无匹配的工资单（可能尚未上户或号码待核查）</div>
+              </template>
+            </el-table>
+            <div class="muted" style="margin-top:10px">按手机号自动匹配工资单；累计满 26 天即达成并生成佣金审批单，达成后后续工资单不再影响结果。</div>
+            <template #footer>
+              <el-button @click="recordsVisible = false">关闭</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 标记已结算确认弹窗 -->
+          <el-dialog v-model="settleVisible" title="标记已结算" width="460px">
+            <div style="font-size:14px;line-height:1.9">
+              确认已在线下完成 <b>{{ pendingSettle.length }}</b> 条渠道线索的对账打款？<br>
+              <span class="muted">{{ pendingSettle.map(l => l.name).join('、') }}</span><br>
+              <span class="muted">{{ settleBreakdown }}</span><br>
+              合计金额：<b style="color:var(--pg-primary)">{{ money(pendingSettleAmt) }}</b><br>
+              佣金审批单：<b>{{ pendingSettle.map(l => approvalOf(l)?.no).join('、') }}</b>（均已通过财务审批）<br>
+              操作人：<b>财务-陈</b>（当前登录，将随结算时间一并记录）<br>
+              <span class="muted">标记后这些线索的结算状态变为「已结算」（分账状态保持「不参与分账」），不再计入待结算，且后续工资单不再影响结果（每线索仅结算 1 次）。</span>
+            </div>
+            <template #footer>
+              <el-button @click="settleVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmSettle">确认已打款</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 执行分账确认弹窗（个人钱包） -->
+          <el-dialog v-model="splitVisible" title="执行分账（个人钱包）" width="480px">
+            <div v-if="splitLead.id" style="font-size:14px;line-height:1.9">
+              确认对线索 <b>{{ splitLead.name }}</b>（{{ splitLead.type }} · {{ money(amountOf(splitLead)) }}）执行分账？<br>
+              佣金审批单：<b>{{ approvalOf(splitLead)?.no }} · 已通过（系统自动）</b><br>
+              出资订单：<b>{{ fundingOrderOf(splitLead) }}</b><span class="muted">（累计天数跨满26天的工资单所属订单）</span><br>
+              <span class="muted">该佣金走分账逻辑：从出资订单的可分账金额（易宝收款 − 易宝退款，含在途冻结）中扣除，分账成功后入推荐人钱包余额（用户发起提现申请后到银行卡）；分账成功（已分账）后<b>结算状态自动更新为「已结算」</b>，不可人工标记。</span>
+            </div>
+            <template #footer>
+              <el-button @click="splitVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmSplit">发起分账</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        const activeTab = ref('list');
+        // 支持 #tab=list|leads|approvals 深链（结算单页「去分账」跳转用）
+        const hashBoot = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        if (['list', 'leads', 'approvals'].includes(hashBoot.get('tab'))) activeTab.value = hashBoot.get('tab');
+        const TARGET_DAYS = 26;
+        const TODAY = '2026-09-27';
+        const campaigns = [
+          { name: '8月拉新冲刺', start: '2026-08-01', end: '2026-08-31', amountNew: 400, amountSkilled: 700 },
+          { name: '7月老带新加码', start: '2026-07-01', end: '2026-07-31', amountNew: 350, amountSkilled: 600 }
+        ];
+        const DEFAULT_NEW = 300, DEFAULT_SKILLED = 500;
+
+        // ========== 线索数据（真实人员/订单/工资单号与 order-manage、yuesao-manage 对齐） ==========
+        const leadData = ref([
+          { id: 1, name: '刘桂芳', job: '月嫂', type: '熟手', phone: '139****1234', teacher: '张阿姨', channel: null, bindTime: '2026-06-12', regTime: '2026-06-15', settled: false, records: [
+            { orderNo: 'DD20260805002', salaryNo: 'GZ20260831002', employer: '长宁区 · 赵先生', period: '2026-08-06 ~ 2026-08-31', days: 26 } ] },
+          { id: 2, name: '陈秀英', job: '月嫂', type: '熟手', phone: '138****5678', teacher: '刘姐', channel: null, bindTime: '2026-07-20', regTime: '2026-07-24', settled: false, records: [
+            { orderNo: 'DD20260828011', salaryNo: 'GZ20260828010', employer: '南山区 · 李先生', period: '2026-08-01 ~ 2026-08-26', days: 26 } ] },
+          { id: 3, name: '王春梅', job: '月嫂', type: '熟手', phone: '137****9012', teacher: '张阿姨', channel: null, bindTime: '2026-03-01', regTime: '2026-03-05', settled: true, settleTime: '2026-09-25', settleBy: '系统（分账）', settleAmount: 500, records: [
+            { orderNo: 'DD20260820005', salaryNo: 'GZ20260930005', employer: '徐汇区 · 王先生', period: '2026-08-25 ~ 2026-09-20', days: 26 } ] },
+          { id: 4, name: '李淑华', job: '育婴师', type: '熟手', phone: '136****3456', teacher: '刘洋', channel: '某人力公司', bindTime: '2026-07-25', regTime: '2026-07-30', settled: false, records: [
+            { orderNo: 'DD20260815009', salaryNo: 'GZ20260930006', employer: '天河区 · 陈**', period: '2026-08-20 ~ 2026-09-18', days: 30 } ] },
+          { id: 5, name: '赵玉兰', job: '养老护工', type: '熟手', phone: '135****7890', teacher: '刘洋', channel: '某人力公司', bindTime: '2026-06-10', regTime: '2026-06-14', settled: true, settleTime: '2026-09-26', settleBy: '李出纳', settleAmount: 500, records: [
+            { orderNo: 'DD20260810004', salaryNo: 'GZ20260918011', employer: '静安区 · 刘**', period: '2026-08-15 ~ 2026-09-09', days: 26 } ] },
+          { id: 6, name: '孙丽', job: '月嫂', type: '熟手', phone: '134****6789', teacher: '赵敏', channel: '某渠道公司', bindTime: '2026-02-20', regTime: '2026-02-25', settled: true, settleTime: '2026-07-10', settleBy: '李出纳', settleAmount: 500, records: [
+            { orderNo: 'DD20260610008', salaryNo: 'GZ2026070081', employer: '南山区 · 王女士', period: '2026-06-12 ~ 2026-07-07', days: 26 } ] },
+          { id: 7, name: '吴桂兰', job: '月嫂', type: '熟手', phone: '158****2210', teacher: '刘姐', channel: null, bindTime: '2026-08-01', regTime: '2026-08-04', settled: false, records: [
+            { orderNo: 'DD20260901003', salaryNo: 'GZ20260930001', employer: '浦东新区 · 张先生', period: '2026-09-05 ~ 2026-09-26', days: 26 } ] },
+          { id: 8, name: '郑爱萍', job: '育婴师', type: '新手', phone: '186****4433', teacher: '赵敏', channel: '某渠道公司', bindTime: '2026-08-20', regTime: '2026-08-24', settled: false, records: [
+            { orderNo: 'DD20260825007', salaryNo: 'GZ20260918013', employer: '番禺区 · 林女士', period: '2026-09-01 ~ 2026-09-15', days: 15 } ] },
+          { id: 9, name: '胡玉兰', job: '养老护工', type: '熟手', phone: '133****1145', teacher: '孙莉', channel: '某渠道公司', bindTime: '2026-03-28', regTime: '2026-04-01', settled: false, records: [
+            { orderNo: 'DD20260715012', salaryNo: 'GZ2026080030', employer: '朝阳区 · 马女士', period: '2026-07-18 ~ 2026-08-12', days: 26 } ] },
+          { id: 10, name: '高秀珍', job: '养老护工', type: '新手', phone: '151****3322', teacher: '周强', channel: '某家政公司', bindTime: '2026-09-10', regTime: '2026-09-15', settled: false, records: [] },
+          { id: 11, name: '宋玉梅', job: '育婴师', type: null, phone: '135****2211', teacher: '陈刚', channel: '某家政公司', bindTime: '2026-09-18', regTime: null, settled: false, records: [] },
+          { id: 12, name: '冯秀英', job: '月嫂', type: '熟手', phone: '138****6655', teacher: '周强', channel: '某家政公司', bindTime: '2026-04-10', regTime: '2026-04-13', settled: false, records: [
+            { orderNo: 'DD20260920014', salaryNo: 'GZ20260928014', employer: '天河区 · 许女士', period: '2026-09-22 ~ 2026-09-27', days: 6 } ] },
+          { id: 13, name: '马丽娟', job: '月嫂', type: '新手', phone: '131****7788', teacher: '陈刚', channel: null, bindTime: '2026-08-10', regTime: '2026-08-12', settled: false, records: [
+            { orderNo: 'DD20260912015', salaryNo: 'GZ20260928015', employer: '海淀区 · 黄女士', period: '2026-09-08 ~ 2026-09-27', days: 20 } ] },
+          { id: 14, name: '邓淑蓉', job: '月嫂', type: '熟手', phone: '152****3311', teacher: '孙莉', channel: '某渠道公司', bindTime: '2026-07-05', regTime: '2026-07-08', settled: false, records: [
+            { orderNo: 'DD20260818006', salaryNo: 'GZ20260928016', employer: '杨浦区 · 孙先生', period: '2026-09-01 ~ 2026-09-26', days: 26 } ] },
+          { id: 15, name: '何桂芝', job: '月嫂', type: '熟手', phone: '136****8899', teacher: '张阿姨', channel: null, bindTime: '2026-08-15', regTime: '2026-08-18', settled: false, splitFailed: true, records: [
+            { orderNo: 'DD20260728003', salaryNo: 'GZ20260825017', employer: '罗湖区 · 何先生', period: '2026-07-30 ~ 2026-08-24', days: 26 } ] },
+          { id: 16, name: '曹玉华', job: '月嫂', type: '新手', phone: '188****2233', teacher: '刘洋', channel: '某人力公司', bindTime: '2026-08-28', regTime: '2026-09-02', settled: false, records: [
+            { orderNo: 'DD20260905019', salaryNo: 'GZ20260918018', employer: '福田区 · 郑先生', period: '2026-09-08 ~ 2026-09-25', days: 18 } ] }
+        ]);
+
+        // 入册时锁定价格（活动价按入册时间命中）
+        // 线索的手机号与熟练度实时取护理人员档案（唯一源 shared-data.js）；档案里没有的人保持本页登记值
+        (function syncLeadsWithStaff() {
+          const idx = SharedData.staffLeadIndex();
+          leadData.value.forEach(l => {
+            const s = idx[l.name];
+            if (!s) return;
+            l.phone = s.phone;
+            // 入册岗位优先取该岗位的熟练度；没记岗位时回落到第一个岗位
+            const p = l.job ? s.byJob[l.job] : '';
+            if (p) l.type = p;
+            else if (s.proficiency) l.type = s.proficiency;
+          });
+        })();
+
+        // 佣金价在入册时锁定；lead.type（新手/熟手）取护理人员「岗位档案 · 熟练度」字段（按入册岗位），不在本页另行维护
+        const lockedPrice = (lead) => {
+          const c = campaigns.find(cp => cp.start <= lead.regTime && lead.regTime <= cp.end) || null;
+          return c
+            ? { amount: lead.type === '新手' ? c.amountNew : c.amountSkilled, campaign: c.name }
+            : { amount: lead.type === '新手' ? DEFAULT_NEW : DEFAULT_SKILLED, campaign: null };
+        };
+        const amountOf = (lead) => {
+          if (lead.settled) return lead.settleAmount;
+          if (!lead.regTime) return null;
+          return lockedPrice(lead).amount;
+        };
+        const campaignOf = (lead) => {
+          if (lead.settled) return lead.settleCampaign || null;
+          if (!lead.regTime) return null;
+          return lockedPrice(lead).campaign;
+        };
+        const daysOf = (lead) => (lead.records || []).reduce((s, r) => s + r.days, 0);
+        const statusOf = (lead) => daysOf(lead) >= TARGET_DAYS ? (lead.settled ? '已结算' : '已达成') : '待达成';
+        // 三个相互独立的状态维度：达成状态 / 分账状态 / 结算状态
+        const achieveStatusOf = (lead) => daysOf(lead) >= TARGET_DAYS ? '已达成' : '待达成';
+        // 分账状态：机构线下（渠道）= 不参与分账；个人钱包 = 待分账 / 已分账 / 分账失败
+        const splitStatusOf = (lead) => {
+          if (lead.channel) return '不参与分账';
+          if (lead.settled) return '已分账';
+          if (lead.splitFailed) return '分账失败';
+          return '待分账';
+        };
+        const splitStatusType = (s) => ({ '待分账': 'warning', '已分账': 'success', '分账失败': 'danger', '不参与分账': 'info' }[s] || 'info');
+        // 结算状态：仅 未结算 / 已结算 —— 机构线下人工或批量标记更新；个人钱包分账成功后自动更新
+        const settleStatusOf = (lead) => lead.settled ? '已结算' : '未结算';
+        // 出资订单 = 累计天数跨满26天的那张工资单所属订单（个人钱包分账从该订单可分账金额中整笔扣除）
+        const fundingOrderOf = (lead) => {
+          let acc = 0;
+          for (const r of (lead.records || [])) { acc += r.days; if (acc >= TARGET_DAYS) return r.orderNo; }
+          return null;
+        };
+        const reachDateOf = (lead) => {
+          let acc = 0;
+          for (const r of (lead.records || [])) { acc += r.days; if (acc >= TARGET_DAYS) return r.period.split('~')[1].trim(); }
+          return null;
+        };
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+
+        // ========== 佣金审批单（线索达成 → 自动生成；个人钱包=系统自动已通过；机构线下=审批中需财务审批） ==========
+        const approvalData = ref([]);
+        const mkApproval = (lead) => {
+          const reach = reachDateOf(lead);
+          const personal = !lead.channel;
+          let status, approver, approveTime;
+          if (personal) {
+            status = '已通过'; approver = '系统（自动）'; approveTime = reach;
+          } else if (lead.settled) {
+            status = '已通过'; approver = '财务-陈'; approveTime = lead.settleTime;
+          } else {
+            status = '审批中'; approver = ''; approveTime = '';
+          }
+          return {
+            no: 'SP' + (reach || '').replace(/-/g, '') + String(lead.id).padStart(2, '0'),
+            leadId: lead.id, leadName: lead.name, phone: lead.phone, type: lead.type,
+            teacher: lead.teacher, channel: lead.channel,
+            amount: amountOf(lead), campaign: campaignOf(lead),
+            fundingOrder: personal ? fundingOrderOf(lead) : null,
+            status, createdAt: reach, approver, approveTime
+          };
+        };
+        leadData.value.filter(l => achieveStatusOf(l) === '已达成').forEach(l => approvalData.value.push(mkApproval(l)));
+        const approvalOf = (lead) => approvalData.value.find(a => a.leadId === (lead.id !== undefined ? lead.id : -1));
+        const approvedOf = (lead) => { const a = approvalOf(lead); return !!a && a.status === '已通过'; };
+        const apStatusType = (s) => ({ '审批中': 'warning', '已通过': 'success', '已拒绝': 'danger' }[s] || 'info');
+
+        const approveAp = (a) => {
+          a.status = '已通过'; a.approver = '财务-陈'; a.approveTime = TODAY;
+          ElementPlus.ElMessage.success('佣金审批单 ' + a.no + ' 已通过（线索 ' + a.leadName + ' · 推荐人 ' + a.teacher + '），可回到结算明细与机构对账打款后标记已结算');
+        };
+        const rejectAp = (a) => {
+          a.status = '已拒绝'; a.approver = '财务-陈'; a.approveTime = TODAY;
+          ElementPlus.ElMessage.warning('已拒绝佣金审批单 ' + a.no + '，该线索暂停结算');
+        };
+        const goApprove = (status) => { activeTab.value = 'approvals'; fApStatus.value = status || ''; };
+        // 审批单 → 线索（分账状态归属佣金审批单页签，按 leadId 回查线索）
+        const leadById = (id) => leadData.value.find(l => l.id === id);
+
+        const fApPath = ref('');
+        const fApStatus = ref('');
+        const fApSplit = ref('');
+        const fApKw = ref('');
+        // #ap=SPxxx 深链：自动定位到指定佣金审批单
+        if (hashBoot.get('ap')) fApKw.value = hashBoot.get('ap');
+        const apPage = ref(1);
+        const apPageSize = 10;
+        const filteredApprovals = computed(() => approvalData.value.filter(a => {
+          const matchPath = !fApPath.value || (fApPath.value === '个人钱包' ? !a.channel : !!a.channel);
+          const matchStatus = !fApStatus.value || a.status === fApStatus.value;
+          const lead = leadById(a.leadId);
+          const matchSplit = !fApSplit.value || (lead ? splitStatusOf(lead) : '不参与分账') === fApSplit.value;
+          const kw = fApKw.value.trim();
+          const matchKw = !kw || a.no.includes(kw) || a.leadName.includes(kw) || a.teacher.includes(kw);
+          return matchPath && matchStatus && matchSplit && matchKw;
+        }));
+        const pagedApprovals = computed(() => {
+          const start = (apPage.value - 1) * apPageSize;
+          return filteredApprovals.value.slice(start, start + apPageSize);
+        });
+
+        // ========== Tab1 推荐人 ==========
+        const channelOptions = ['某人力公司', '某渠道公司', '某家政公司'];
+        const teacherOptions = computed(() => [...new Set(leadData.value.map(l => l.teacher))]);
+
+        const tableData = ref([
+          { id: 1, name: '王慧', phone: '138****6688', channel: '某人力公司', account: '对公账户 **** 1234', walletOpened: false },
+          { id: 2, name: '刘洋', phone: '139****1234', channel: '某人力公司', account: '对公账户 **** 1234', walletOpened: false },
+          { id: 3, name: '赵敏', phone: '137****5678', channel: '某渠道公司', account: '对公账户 **** 5678', walletOpened: false },
+          { id: 4, name: '孙莉', phone: '136****9012', channel: '某渠道公司', account: '对公账户 **** 5678', walletOpened: false },
+          { id: 5, name: '周强', phone: '135****3456', channel: '某家政公司', account: '对公账户 **** 9012', walletOpened: false },
+          { id: 6, name: '陈刚', phone: '133****7890', channel: '某家政公司', account: '对公账户 **** 9012', walletOpened: false },
+          { id: 7, name: '张阿姨', phone: '158****2211', channel: null, account: '微信钱包', walletOpened: true },
+          { id: 8, name: '刘姐', phone: '150****3322', channel: null, account: '支付宝 liu***@x.com', walletOpened: true }
+        ]);
+
+        const leadsOf = (name) => leadData.value.filter(l => l.teacher === name);
+        const reachedCountOf = (name) => leadsOf(name).filter(l => daysOf(l) >= TARGET_DAYS).length;
+        const settledCountOf = (name) => leadsOf(name).filter(l => l.settled).length;
+
+        const keyword = ref('');
+        const channelFilter = ref('');
+        const currentPage = ref(1);
+        const pageSize = 10;
+
+        const filteredData = computed(() => tableData.value.filter(item => {
+          const kw = keyword.value.trim();
+          const matchKw = !kw || item.name.includes(kw) || item.phone.includes(kw);
+          const matchCh = !channelFilter.value || (channelFilter.value === '__personal__' ? !item.channel : item.channel === channelFilter.value);
+          return matchKw && matchCh;
+        }));
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+
+        const dialogVisible = ref(false);
+        const isEdit = ref(false);
+        const editingId = ref(null);
+        const emptyForm = () => ({ name: '', phone: '', channel: '', account: '', walletOpened: false });
+        const form = ref(emptyForm());
+
+        const handleAdd = () => { isEdit.value = false; editingId.value = null; form.value = emptyForm(); dialogVisible.value = true; };
+        const handleEdit = (row) => { isEdit.value = true; editingId.value = row.id; form.value = { ...row }; dialogVisible.value = true; };
+        const saveData = () => {
+          const name = form.value.name.trim();
+          const phone = form.value.phone.trim();
+          if (!name) { ElementPlus.ElMessage.warning('请填写推荐人姓名'); return; }
+          if (!phone) { ElementPlus.ElMessage.warning('请填写手机号'); return; }
+          if (isEdit.value) {
+            const i = tableData.value.findIndex(item => item.id === editingId.value);
+            if (i > -1) tableData.value[i] = { ...tableData.value[i], ...form.value, name, phone };
+            ElementPlus.ElMessage.success('已保存推荐人「' + name + '」');
+          } else {
+            const newId = tableData.value.length ? Math.max(...tableData.value.map(i => i.id)) + 1 : 1;
+            tableData.value.push({ ...form.value, id: newId, name, phone });
+            ElementPlus.ElMessage.success('已新增推荐人「' + name + '」');
+          }
+          dialogVisible.value = false;
+        };
+
+        // ========== Tab2 线索结算明细 ==========
+        // 跨页跳转：订单 → order-manage 深链；工资单 → yuesao-manage 深链（找不到时目标页提示）
+        const jumpOrder = (no) => { location.href = 'order-detail.html#orderNo=' + no; };
+        const jumpSalary = (no) => { location.href = 'yuesao-manage.html#salaryNo=' + no; };
+
+        const fChannel = ref('');
+        const fPath = ref('');
+        const fTeacher = ref('');
+        const fReg = ref('');
+        const fAchieve = ref('');
+        const fSettle = ref('');
+        const fKeyword = ref('');
+        const leadPage = ref(1);
+        const leadPageSize = 10;
+
+        const filteredLeads = computed(() => leadData.value.filter(l => {
+          const matchCh = !fChannel.value || (fChannel.value === '__personal__' ? !l.channel : l.channel === fChannel.value);
+          const matchPath = !fPath.value || (fPath.value === '个人钱包' ? !l.channel : !!l.channel);
+          const matchTeacher = !fTeacher.value || l.teacher === fTeacher.value;
+          const matchReg = !fReg.value || (fReg.value === '已入册') === !!l.regTime;
+          const matchAchieve = !fAchieve.value || achieveStatusOf(l) === fAchieve.value;
+          const matchSettle = !fSettle.value || settleStatusOf(l) === fSettle.value;
+          const kw = fKeyword.value.trim();
+          const matchKw = !kw || l.name.includes(kw) || l.teacher.includes(kw);
+          return matchCh && matchPath && matchTeacher && matchReg && matchAchieve && matchSettle && matchKw;
+        }));
+        const pagedLeads = computed(() => {
+          const start = (leadPage.value - 1) * leadPageSize;
+          return filteredLeads.value.slice(start, start + leadPageSize);
+        });
+
+        // 仅渠道 + 已达成 + 审批单已通过 可人工勾选标记；个人钱包走执行分账
+        const canSelectLead = (row) => !!row.channel && achieveStatusOf(row) === '已达成' && !row.settled && approvedOf(row);
+        const selectedLeads = ref([]);
+        const handleLeadSelection = (rows) => { selectedLeads.value = rows; };
+        const canBatch = computed(() => {
+          if (!selectedLeads.value.length) return false;
+          const chs = new Set(selectedLeads.value.map(l => l.channel));
+          return chs.size === 1;
+        });
+
+        const runMatch = () => {
+          let created = 0, autoApproved = 0;
+          leadData.value.forEach(l => {
+            if (achieveStatusOf(l) === '已达成' && !l.settled && !approvalOf(l)) {
+              approvalData.value.push(mkApproval(l));
+              created++;
+              if (!l.channel) autoApproved++;
+            }
+          });
+          ElementPlus.ElMessage.success(created
+            ? '已执行匹配：新增达成 ' + created + ' 条，已自动生成 ' + created + ' 张佣金审批单（个人钱包 ' + autoApproved + ' 张系统自动审批通过，机构线下 ' + (created - autoApproved) + ' 张待财务审批）'
+            : '已执行匹配：无新增达成线索（可重复触发、幂等）');
+        };
+
+        // 工资单明细
+        const recordsVisible = ref(false);
+        const curLead = ref({});
+        const openRecords = (row) => { curLead.value = row; recordsVisible.value = true; };
+
+        // 标记已结算
+        const settleVisible = ref(false);
+        const pendingSettle = ref([]);
+        const pendingSettleAmt = computed(() => pendingSettle.value.reduce((s, l) => s + (amountOf(l) || 0), 0));
+        const settleBreakdown = computed(() => {
+          const groups = {};
+          pendingSettle.value.forEach(l => {
+            const key = l.channel + '|' + l.type + '|' + amountOf(l) + '|' + (campaignOf(l) || '');
+            (groups[key] = groups[key] || { ch: l.channel, type: l.type, amt: amountOf(l), camp: campaignOf(l), n: 0 }).n++;
+          });
+          return Object.values(groups).map(g => g.ch + ' · ' + g.type + ' ' + g.n + ' 条 × ' + money(g.amt) + (g.camp ? '（' + g.camp + '）' : '')).join(' ＋ ');
+        });
+        const askSettle = (rows) => {
+          const items = rows.filter(l => l.channel && achieveStatusOf(l) === '已达成' && !l.settled && approvedOf(l));
+          if (!items.length) { ElementPlus.ElMessage.warning('仅佣金审批单已通过的渠道线索可标记已结算（请先在「佣金审批单」页签完成审批）'); return; }
+          const chs = new Set(items.map(l => l.channel));
+          if (chs.size > 1) { ElementPlus.ElMessage.warning('批量标记限同一机构（打款按机构逐家进行）：请按机构筛选后再勾选'); return; }
+          pendingSettle.value = items;
+          settleVisible.value = true;
+        };
+        const batchSettle = () => askSettle(selectedLeads.value);
+        const confirmSettle = () => {
+          pendingSettle.value.forEach(l => {
+            l.settled = true;
+            l.settleAmount = amountOf(l);
+            l.settleTime = TODAY;
+            l.settleBy = '财务-陈';
+          });
+          ElementPlus.ElMessage.success('已标记 ' + pendingSettle.value.length + ' 条线索为「已结算」（操作人：财务-陈）');
+          pendingSettle.value = [];
+          selectedLeads.value = [];
+          settleVisible.value = false;
+        };
+
+        // 执行分账（个人钱包，审批单已自动通过）：从出资订单的可分账金额中扣除 → 已分账，结算状态自动更新为已结算
+        const splitVisible = ref(false);
+        const splitLead = ref({});
+        const askSplit = (row) => { splitLead.value = row; splitVisible.value = true; };
+        const confirmSplit = () => {
+          const l = splitLead.value;
+          const amt = amountOf(l);
+          const camp = campaignOf(l);
+          l.settled = true;
+          l.splitFailed = false;
+          l.settleAmount = amt;
+          l.settleCampaign = camp;
+          l.settleTime = TODAY;
+          l.settleBy = '系统（分账）';
+          ElementPlus.ElMessage.success('分账成功：从订单 ' + fundingOrderOf(l) + ' 可分账金额中扣除 ' + money(amt) + ' 入推荐人钱包余额（审批单 ' + (approvalOf(l)?.no || '—') + '），结算状态已自动更新为「已结算」');
+          splitVisible.value = false;
+        };
+
+        // 开通钱包：原型仅提示，不跳转
+        const goWalletOpen = (row) => {
+          ElementPlus.ElMessage.info(row.walletOpened
+            ? '「' + row.name + '」钱包已开通；如需变更请前往「开通钱包」页面处理（原型仅提示，不跳转）'
+            : '请前往「开通钱包」页面为「' + row.name + '」完成开通（原型仅提示，不跳转）');
+        };
+
+        return {
+          activeTab, money,
+          tableData, keyword, channelFilter, channelOptions, currentPage, pageSize, filteredData, pagedData,
+          reachedCountOf, settledCountOf,
+          dialogVisible, isEdit, form, handleAdd, handleEdit, saveData, goWalletOpen,
+          leadData, teacherOptions, jumpOrder, jumpSalary,
+          fChannel, fPath, fTeacher, fReg, fAchieve, fSettle, fKeyword, leadPage, leadPageSize, filteredLeads, pagedLeads,
+          daysOf, statusOf, amountOf, campaignOf, reachDateOf,
+          achieveStatusOf, settleStatusOf, splitStatusOf, splitStatusType, fundingOrderOf,
+          approvalData, approvalOf, approvedOf, apStatusType, approveAp, rejectAp, goApprove,
+          fApPath, fApStatus, fApSplit, fApKw, apPage, apPageSize, filteredApprovals, pagedApprovals, leadById,
+          canSelectLead, selectedLeads, handleLeadSelection, canBatch, batchSettle, runMatch,
+          recordsVisible, curLead, openRecords,
+          settleVisible, pendingSettle, pendingSettleAmt, settleBreakdown, askSettle, confirmSettle,
+          splitVisible, splitLead, askSplit, confirmSplit
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

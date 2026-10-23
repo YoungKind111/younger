@@ -1,0 +1,2014 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>合同管理</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：合同管理 */
+    .app-main { min-width: 0; }
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .contract-code { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--pg-text); }
+    .two-line { display: flex; flex-direction: column; gap: 2px; line-height: 1.4; }
+    .two-line .t-main { font-size: 13px; color: var(--pg-text); }
+    .two-line .t-sub { font-size: 12px; color: var(--pg-text-secondary); }
+    .party-cell { font-size: 13px; line-height: 1.6; }
+    .party-cell .p-role { color: var(--pg-text-secondary); font-size: 12px; }
+    .sign-record { padding: 10px 0; border-bottom: 1px solid var(--pg-border); font-size: 13px; }
+    .sign-record:last-child { border-bottom: none; }
+    .sign-record .sr-top { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .sign-record .sr-action { font-weight: 600; }
+    .sign-record .sr-time { color: var(--pg-text-secondary); font-size: 12px; }
+    .detail-section { margin-bottom: 16px; }
+    .detail-section .ds-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--pg-text); }
+    /* 签署方单元格 */
+    .signer-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .signer-item { display: inline-flex; align-items: center; gap: 4px; }
+    .signer-name { font-size: 13px; }
+    .signer-sep { color: var(--pg-text-secondary); margin: 0 2px; }
+    .detail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .detail-no { font-size: 16px; font-weight: 600; color: var(--pg-text); }
+    .detail-tabs { margin-top: 2px; }
+    .refund-line { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--pg-text-secondary); padding: 4px 0 4px 12px; }
+    .rf-amount { color: var(--pg-danger); }
+
+    /* 发起合同弹窗 */
+    .cd-steps { margin-bottom: 22px; }
+    .cd-body { max-height: 60vh; overflow-y: auto; padding-right: 6px; }
+    .cd-card { border: 1px solid var(--pg-border); border-radius: 8px; background: #fff; padding: 14px 16px 2px; margin-bottom: 12px; }
+    .cd-card .el-form-item { margin-bottom: 14px; }
+    .cd-card-title { font-size: 13px; font-weight: 600; color: var(--pg-text); display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .cd-card-title::before { content: ''; width: 3px; height: 13px; border-radius: 2px; background: var(--pg-primary); }
+    .cd-card-hint { font-size: 12px; font-weight: 400; color: var(--pg-text-secondary); }
+    .cd-grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+    .cd-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 20px; row-gap: 10px; padding-bottom: 12px; }
+    .cd-full { grid-column: 1 / -1; }
+    .cd-note { font-size: 12px; color: var(--pg-text-secondary); line-height: 1.6; margin-top: 2px; }
+    .cd-err { font-size: 12px; color: var(--pg-danger); line-height: 1.6; margin-top: 2px; }
+    .cd-order-card { border: 1px solid var(--pg-border); border-radius: 8px; background: #fafbfc; padding: 14px 16px; }
+    .cd-order-head { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--pg-border); }
+    .cd-order-no { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .cd-order-amount { margin-left: auto; font-weight: 600; color: var(--pg-danger); }
+    .cd-order-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 20px; padding-top: 10px; }
+    .cd-kv { display: flex; font-size: 13px; line-height: 1.6; min-width: 0; }
+    .cd-kv .k { color: var(--pg-text-secondary); flex-shrink: 0; margin-right: 8px; }
+    .cd-kv .v { color: var(--pg-text); }
+    .cd-amount { color: var(--pg-danger); font-weight: 600; }
+    .cd-span3 { grid-column: 1 / -1; }
+    .cd-span2 { grid-column: span 2; }
+    .cd-addr-view { background: #f5f7fa; border-radius: 6px; padding: 8px 12px; font-size: 13px; margin-bottom: 14px; }
+    .cd-sign-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .cd-sign-card { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--pg-border); border-radius: 8px; padding: 12px 14px; cursor: pointer; background: #fff; transition: border-color .15s, background .15s; }
+    .cd-sign-card:hover { border-color: var(--pg-primary); }
+    .cd-sign-card.active { border-color: var(--pg-primary); background: #f0f7ff; }
+    .cd-sign-card .sc-name { font-size: 13px; font-weight: 600; }
+    .cd-sign-card .sc-desc { font-size: 12px; color: var(--pg-text-secondary); margin-top: 2px; line-height: 1.5; }
+    .cd-sign-card .sc-ico { font-size: 18px; color: var(--pg-primary); margin-top: 2px; }
+    .cd-doc { display: flex; gap: 12px; align-items: center; padding: 14px 16px; margin-bottom: 12px; border-radius: 8px; background: linear-gradient(90deg, #f0f7ff, #fff); border: 1px solid #d6e9ff; }
+    .cd-doc-ico { width: 40px; height: 40px; border-radius: 8px; background: var(--pg-primary); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .cd-doc-title { font-size: 15px; font-weight: 600; }
+    .cd-doc-meta { font-size: 12px; color: var(--pg-text-secondary); margin-top: 3px; }
+    .cd-carry { background: #fafbfc; border: 1px dashed var(--pg-border); border-radius: 8px; padding: 10px 14px; margin-top: 6px; }
+    .cd-carry-title { font-size: 12px; color: var(--pg-text-secondary); margin-bottom: 8px; }
+    .cd-carry .cd-grid3 { row-gap: 6px; padding-bottom: 0; }
+    /* 费用对账行 */
+    .cd-diff { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--pg-text-secondary); background: #f5f7fa; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
+    .cd-diff.warn { color: var(--pg-danger); background: #fef0f0; font-weight: 600; }
+    /* 补全/修正订单信息弹窗 */
+    .cd-fix-hint { font-size: 12px; color: var(--pg-text-secondary); margin-bottom: 10px; }
+    /* 补全/修正弹窗：加大尺寸，正文区自身滚动，五张卡片常显不折叠 */
+    .fix-dialog .el-dialog__body { max-height: 78vh; overflow-y: auto; padding-top: 12px; }
+    .fix-dialog .cd-card-title { cursor: default; }
+    .cd-order-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+    /* 信息来源分组（客户档案/订单/护理人员档案/签约主体档案/系统计算） */
+    .cd-src-group { margin-bottom: 10px; }
+    .cd-src-group:last-child { margin-bottom: 0; }
+    .cd-src-tag { display: inline-block; font-size: 11px; color: var(--pg-text-secondary); background: #f0f2f5; border-radius: 4px; padding: 1px 8px; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="schedule-data-center.js"></script>
+  <script src="schedule-seed.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed, watch } = Vue;
+
+    // 合同正文只读渲染组件：详情·合同内容、发起确认页·正文预览共用，保证「所见=所签=所存快照」一致
+    const ContractBody = {
+      props: {
+        content: { type: Object, default: null },
+        maskId: { type: Function, required: true },
+        rmbUpper: { type: Function, required: true },
+        signModeTag: { type: Function, required: true }
+      },
+      template: `
+        <div v-if="content">
+          <div v-if="content.derived" class="cd-diff warn" style="margin-bottom:12px">
+            <el-icon><WarningFilled /></el-icon>
+            <span>该合同发起时未留存正文快照，以下为按当前订单实时派生的内容，非签约快照；订单若已变更，可能与实际签署版本不一致</span>
+          </div>
+          <div class="detail-section">
+            <div class="ds-title">签约方</div>
+            <el-descriptions :column="1" border size="small">
+              <el-descriptions-item label="客户姓名">{{ content.party.custName || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="与服务对象的关系">{{ content.party.partyRel || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="联系电话">{{ content.party.custPhone || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="证件类型">{{ content.party.idType || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="证件号">{{ maskId(content.party.idNumber) }}</el-descriptions-item>
+              <el-descriptions-item label="常住地址">{{ content.party.homeAddr || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="紧急联系人">
+                <span v-if="content.party.emergName">{{ content.party.emergName }}（{{ content.party.emergRel || '—' }}）· {{ content.party.emergPhone || '—' }}</span>
+                <span v-else>—</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="乙方（签约主体）">{{ content.party.entity || '—' }}<span style="font-size:12px;color:var(--pg-text-secondary)"> · 名称/信用代码/地址/电话/收款账户由主体档案带出</span></el-descriptions-item>
+              <el-descriptions-item label="丙方（护理人员）">
+                <span v-if="content.party.caregiverName">{{ content.party.caregiverName }} · {{ maskId(content.party.caregiverIdNo) }}{{ content.party.caregiverLockText }}</span>
+                <span v-else>待派单（到岗后补签）</span>
+              </el-descriptions-item>
+            </el-descriptions>
+          </div>
+          <div class="detail-section">
+            <div class="ds-title">服务信息</div>
+            <el-descriptions :column="1" border size="small">
+              <el-descriptions-item label="产品/规格">{{ content.service.pkg || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="服务天数">{{ content.service.serviceDays ? content.service.serviceDays + ' 天' : '—' }}</el-descriptions-item>
+              <el-descriptions-item v-if="content.service.stayHome && content.service.biz !== '月嫂'" label="是否住家">{{ content.service.stayHome }}</el-descriptions-item>
+              <el-descriptions-item v-if="content.service.servicePeriod && content.service.biz !== '月嫂'" label="服务时段">{{ content.service.servicePeriod }}</el-descriptions-item>
+              <el-descriptions-item v-if="content.service.servicePlace && content.service.biz !== '月嫂'" label="服务场所">{{ content.service.servicePlace }}</el-descriptions-item>
+              <el-descriptions-item v-if="content.service.startDate" label="上户日期">{{ content.service.startDate }}</el-descriptions-item>
+              <el-descriptions-item v-if="!content.service.startDate && content.service.period" label="服务周期">{{ content.service.period }}</el-descriptions-item>
+              <el-descriptions-item label="服务地点">{{ content.service.serviceAddress || '—' }}</el-descriptions-item>
+              <el-descriptions-item v-if="content.service.suppContent" label="其他补充约定">{{ content.service.suppContent }}</el-descriptions-item>
+            </el-descriptions>
+          </div>
+          <div class="detail-section" v-if="content.fields && content.fields.length">
+            <div class="ds-title">模板内容</div>
+            <el-descriptions :column="1" border size="small">
+              <el-descriptions-item v-for="(f, i) in content.fields" :key="i" :label="f.label">{{ f.value }}</el-descriptions-item>
+            </el-descriptions>
+          </div>
+          <div class="detail-section">
+            <div class="ds-title">费用构成</div>
+            <el-descriptions :column="1" border size="small">
+              <el-descriptions-item label="合同套餐金额">¥{{ (content.fee.pkgAmount || 0).toLocaleString() }}<span style="font-size:12px;color:var(--pg-text-secondary);margin-left:6px">大写 {{ rmbUpper(content.fee.pkgAmount) }}</span></el-descriptions-item>
+              <el-descriptions-item label="节日加收">¥{{ (content.fee.holidayFee || 0).toLocaleString() }}</el-descriptions-item>
+              <el-descriptions-item label="应收总金额">¥{{ (content.fee.totalAmount || 0).toLocaleString() }}<span style="font-size:12px;color:var(--pg-text-secondary);margin-left:6px">大写 {{ rmbUpper(content.fee.totalAmount) }}</span></el-descriptions-item>
+              <el-descriptions-item label="定金">¥{{ (content.fee.depositFee || 0).toLocaleString() }}</el-descriptions-item>
+              <el-descriptions-item label="尾款">¥{{ (content.fee.balanceFee || 0).toLocaleString() }}</el-descriptions-item>
+              <el-descriptions-item v-if="(content.fee.discount || 100) < 100" label="订单折扣">{{ content.fee.discount }}%（套餐折后 ¥{{ (content.fee.discountedAmount || 0).toLocaleString() }}）</el-descriptions-item>
+            </el-descriptions>
+          </div>
+          <div class="detail-section">
+            <div class="ds-title">签署</div>
+            <el-descriptions :column="1" border size="small">
+              <el-descriptions-item label="签署方式">
+                <el-tag size="small" :type="signModeTag(content.sign.signMode)" effect="plain">{{ content.sign.signMode }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item v-if="content.sign.signMode === '线下签署'" label="线下签署信息">签署时间 {{ content.sign.signedAtInput || '—' }}<span v-if="content.sign.offlineFileCount"> · 附件 {{ content.sign.offlineFileCount }} 个</span></el-descriptions-item>
+            </el-descriptions>
+          </div>
+        </div>
+        <el-empty v-else description="暂无合同正文" :image-size="60" />
+      `
+    };
+
+    SharedMenu.initPageLayout('contract-manage', {
+      title: '服务合同',
+      breadcrumb: '订单管理 / 服务合同'
+    });
+
+    SharedMenu.createVueApp({
+      components: { ContractBody },
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">服务合同
+                <span class="head-hint">三方合同（客户/签约主体/护理人员）；E签宝 共享模板 + 按主体授权公章自动落印</span>
+              </span>
+            </div>
+            <div class="card-body">
+
+              <div class="filter-bar">
+                <el-input v-model="keyword" placeholder="合同编号 / 客户姓名 / 客户号码" clearable style="width: 220px">
+                  <template #prefix><el-icon><Search /></el-icon></template>
+                </el-input>
+                <el-select v-model="statusFilter" placeholder="合同状态" clearable style="width: 120px">
+                  <el-option v-for="s in statusOptions" :key="s" :label="s" :value="s"></el-option>
+                </el-select>
+                <el-select v-model="entityFilter" placeholder="签约主体" clearable style="width: 180px">
+                  <el-option v-for="e in entityOptions" :key="e" :label="e" :value="e"></el-option>
+                </el-select>
+                <el-date-picker v-model="dateRange" type="daterange" value-format="YYYY-MM-DD" range-separator="至" start-placeholder="创建开始" end-placeholder="创建结束" style="width: 240px"></el-date-picker>
+                <el-button type="primary" @click="openCreateDialog">
+                  <el-icon style="margin-right:4px"><Plus /></el-icon>发起合同
+                </el-button>
+              </div>
+
+              <el-table :data="pagedData" style="width: 100%">
+                <el-table-column label="创建时间" width="150">
+                  <template #default="{ row }">{{ row.createdAt || '—' }}</template>
+                </el-table-column>
+                <el-table-column label="合同编号 / 签约主体" min-width="260">
+                  <template #default="{ row }">
+                    <div class="two-line">
+                      <span class="t-main"><span class="contract-code">{{ row.code }}</span>
+                        <el-tag v-if="signSeq(row) > 1" size="small" type="warning" effect="plain" style="margin-left: 4px">第{{ signSeq(row) }}次</el-tag>
+                      </span>
+                      <span class="t-sub">{{ getEntityName(row) || '—' }}</span>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="客户 / 客户号码" min-width="150">
+                  <template #default="{ row }">
+                    <div class="two-line">
+                      <span class="t-main">{{ getCustomerName(row) || '—' }}</span>
+                      <span class="t-sub">{{ row.customerPhone || '—' }}</span>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="合同状态" width="90">
+                  <template #default="{ row }">
+                    <el-tag :type="statusTag(row.status)" effect="light">{{ row.status }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="业务类型" width="100">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="bizTag(row.biz)" effect="light">{{ row.biz }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="签署方式" width="100">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="signModeTag(signModeOf(row))" effect="plain">{{ signModeOf(row) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="护理人员" width="100">
+                  <template #default="{ row }">
+                    <span v-if="caregiverOf(row)">{{ caregiverOf(row) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="客户签署时间" width="150">
+                  <template #default="{ row }">{{ customerSignAt(row) }}</template>
+                </el-table-column>
+                <el-table-column label="合同完成时间" width="150">
+                  <template #default="{ row }">{{ row.signedAt || '—' }}</template>
+                </el-table-column>
+                <el-table-column label="操作" width="400" fixed="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click="viewDetail(row)">详情</el-button>
+                    <el-button link type="primary" @click="previewContract(row)">预览</el-button>
+                    <el-button v-if="['完成','撤销','过期','拒签','取消'].includes(row.status)" link type="primary" @click="downloadContract(row)">下载</el-button>
+                    <el-button v-if="row.status === '草稿'" link type="success" @click="startSign(row)">发起</el-button>
+                    <el-button v-if="row.status === '签署中'" link type="warning" @click="urgeSign(row)">催签</el-button>
+                    <el-button v-if="['撤销','取消','拒签','过期'].includes(row.status)" link type="primary" @click="reinitContract(row)">重新发起</el-button>
+                    <el-button v-if="['草稿','签署中'].includes(row.status)" link type="primary" @click="editContract(row)">追加</el-button>
+                    <el-button v-if="row.status === '签署中'" link type="primary" @click="simulateSigned(row)">模拟签署完成</el-button>
+                    <el-button v-if="row.status === '签署中'" link type="danger" @click="revokeContract(row)">撤销</el-button>
+                    <el-button v-if="row.status === '草稿'" link type="danger" @click="deleteContract(row)">删除</el-button>
+                    <el-button v-if="row.status === '完成'" link type="danger" @click="voidContract(row)">取消</el-button>
+                  </template>
+                </el-table-column>
+                <template #empty>
+                  <div style="padding:24px;color:var(--pg-text-secondary)">还没有服务合同，从订单发起后会在这里显示</div>
+                </template>
+              </el-table>
+
+              <div class="pagination-bar">
+                <el-pagination
+                  v-model:current-page="currentPage"
+                  :page-size="pageSize"
+                  :total="filteredData.length"
+                  layout="total, prev, pager, next"
+                  background
+                ></el-pagination>
+              </div>
+            </div>
+          </div>
+
+          <!-- 合同详情 -->
+          <el-drawer v-model="detailVisible" :title="cur.code + ' · 合同详情'" size="560px">
+            <div style="padding: 0 20px 20px">
+              <div class="detail-head">
+                <span class="detail-no">{{ cur.code }}</span>
+                <el-tag :type="statusTag(cur.status)" effect="light">{{ cur.status }}</el-tag>
+                <el-tag v-if="signSeq(cur) > 1" size="small" type="warning" effect="plain">第{{ signSeq(cur) }}次</el-tag>
+              </div>
+
+              <el-tabs v-model="detailTab" class="detail-tabs">
+                <el-tab-pane label="概览" name="info">
+                  <div class="detail-section">
+                    <div class="ds-title">合同信息</div>
+                    <el-descriptions :column="1" border size="small">
+                      <el-descriptions-item label="业务类型">
+                        <el-tag size="small" :type="bizTag(cur.biz)" effect="light">{{ cur.biz }}</el-tag>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="合同金额">¥{{ cur.amount?.toLocaleString() || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="合同模板">{{ cur.tpl }}（全局共享）</el-descriptions-item>
+                      <el-descriptions-item label="签署方式">
+                        <el-tag size="small" :type="signModeTag(signModeOf(cur))" effect="plain">{{ signModeOf(cur) }}</el-tag>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="签约次数">第 {{ signSeq(cur) }} 次签约（同订单共 {{ tableData.filter(c => c.orderNo === cur.orderNo).length }} 份合同）</el-descriptions-item>
+                      <el-descriptions-item v-if="cur.voidReason" label="取消原因">{{ cur.voidReason }}</el-descriptions-item>
+                      <el-descriptions-item label="创建人">{{ cur.creator || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="创建时间">{{ cur.createdAt || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="签署时间">{{ cur.signedAt || '—' }}</el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="合同内容" name="content">
+                  <contract-body :content="curContent" :mask-id="maskId" :rmb-upper="rmbUpper" :sign-mode-tag="signModeTag"></contract-body>
+                </el-tab-pane>
+
+                <el-tab-pane label="签署" name="sign">
+                  <div class="detail-section">
+                    <div class="ds-title">签署方</div>
+                    <div class="party-cell">
+                      <div v-for="(s, i) in cur.signers" :key="i" style="display: flex; align-items: center; margin-bottom: 8px">
+                        <span class="p-role" style="width: 70px">{{ s.type }}：</span>
+                        <span style="flex: 1">{{ s.name }}</span>
+                        <el-tag v-if="s.read" size="small" type="success" effect="plain">已读</el-tag>
+                        <el-tag v-else size="small" type="info" effect="plain">未读</el-tag>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">签署记录</div>
+                    <div v-if="!cur.signRecords || !cur.signRecords.length" style="color:var(--pg-text-secondary);font-size:13px">暂无签署记录</div>
+                    <div v-for="r in cur.signRecords" :key="r.time" class="sign-record">
+                      <div class="sr-top">
+                        <span class="sr-action">{{ r.action }}</span>
+                        <span class="sr-time">{{ r.time }}</span>
+                      </div>
+                      <div style="color:var(--pg-text-secondary);font-size:12px">{{ r.operator }} · {{ r.note }}</div>
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="关联" name="related">
+                  <div class="detail-section" v-if="cur.orderNo">
+                    <div class="ds-title">关联订单</div>
+                    <el-descriptions :column="1" border size="small">
+                      <el-descriptions-item label="订单编号">
+                        <el-link type="primary" @click="goOrder(cur.orderNo)">{{ cur.orderNo }}</el-link>
+                      </el-descriptions-item>
+                      <el-descriptions-item label="订单状态">{{ curOrderStatus || '—' }}</el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+
+                  <div class="detail-section">
+                    <div class="ds-title">关联收款（{{ curPayments.length }} 笔<template v-if="curRefunds.length"> · 退款 {{ curRefunds.length }} 笔</template>）</div>
+                    <div v-if="curOrder" style="font-size:12px;color:var(--pg-text-secondary);margin-bottom:8px">已收 ¥{{ (curOrder.paid || 0).toLocaleString() }} · 已退 ¥{{ (curOrder.refunded || 0).toLocaleString() }} · 待收 ¥{{ (curOrder.pending || 0).toLocaleString() }}</div>
+                    <div v-if="!curPayments.length" style="color:var(--pg-text-secondary);font-size:13px">暂无收款记录</div>
+                    <div v-for="p in curPayments" :key="p.payNo || p.time" class="sign-record">
+                      <div class="sr-top">
+                        <span class="sr-action">¥{{ p.amount?.toLocaleString() }}</span>
+                        <el-tag size="small" :type="paymentTypeTag(p.method)" effect="plain">{{ p.type }}</el-tag>
+                      </div>
+                      <div style="color:var(--pg-text-secondary);font-size:12px">{{ p.time }} · {{ p.method }}<span v-if="p.payNo"> · {{ p.payNo }}</span></div>
+                    </div>
+                    <template v-if="curRefunds.length">
+                      <div class="ds-title" style="margin-top:12px">退款</div>
+                      <div v-for="r in curRefunds" :key="r.time" class="refund-line">
+                        <span class="rf-amount">-¥{{ r.amount?.toLocaleString() }}</span>
+                        <el-tag size="small" :type="r.status === '退款成功' ? 'success' : 'info'" effect="plain">{{ r.status }}</el-tag>
+                        <span>{{ r.time }} · {{ r.reason }}</span>
+                      </div>
+                    </template>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </el-drawer>
+
+          <!-- 追加护理人员签署人（丙方补签/加签） -->
+          <el-dialog v-model="editVisible" title="追加护理人员签署人" width="520px">
+            <el-alert type="info" :closable="false" show-icon style="margin-bottom:16px"
+              title="只能追加护理人员（丙方）签署人；客户与签约主体在发起合同时已确定，不可追加。草稿和签署中状态均可追加，追加后新签署人将收到签署通知"></el-alert>
+            <el-form label-width="100px">
+              <el-form-item label="合同编号">
+                <el-input :model-value="cur.code" readonly></el-input>
+              </el-form-item>
+              <el-form-item label="当前签署方">
+                <div style="font-size: 13px; line-height: 1.8">
+                  <div>客户：{{ getCustomerName(cur) }}</div>
+                  <div>签约主体：{{ getEntityName(cur) }}</div>
+                  <div v-for="(s, i) in caregiverSigners(cur)" :key="i">护理人员：{{ s.name }}
+                    <el-tag size="small" :type="s.read ? 'success' : 'info'" effect="plain" style="margin-left: 6px">{{ s.read ? '已读' : '未读' }}</el-tag>
+                  </div>
+                  <div v-if="!caregiverSigners(cur).length" style="color: var(--pg-text-secondary)">护理人员：待派单后补签</div>
+                </div>
+              </el-form-item>
+              <el-form-item label="追加护理人员">
+                <el-select v-model="newSigner" placeholder="选择护理人员（候选为该订单在排期表的锁档）" filterable style="width: 100%">
+                  <el-option v-for="c in appendCaregiverOptions" :key="c.name" :label="c.name" :value="c.name">
+                    <span>{{ c.name }}</span>
+                    <span style="float: right; color: var(--pg-text-secondary); font-size: 12px">{{ c.period ? c.period + ' · ' + (c.lockStatus === 'locked' ? '锁档' : '定档') : c.jobs.join(' / ') }} · {{ c.idNumber ? maskId(c.idNumber) : '丙方栏待补' }}</span>
+                  </el-option>
+                </el-select>
+                <div v-if="!appendCaregiverOptions.length" style="font-size: 12px; color: var(--pg-text-secondary); line-height: 1.6; margin-top: 2px">该订单可追加的护理人员均已在签署方中；如需更换丙方人员请走订单变更</div>
+                <el-button type="primary" size="small" style="margin-top: 8px" @click="addSigner">添加</el-button>
+              </el-form-item>
+              <el-form-item v-if="addedSigners.length > 0" label="已追加">
+                <div v-for="(s, i) in addedSigners" :key="i" style="font-size: 13px; line-height: 1.8">
+                  护理人员：{{ s.name }}
+                  <span style="color: var(--pg-text-secondary); font-size: 12px">· {{ s.idNumber ? maskId(s.idNumber) : '丙方栏待补' }}</span>
+                  <el-button link type="danger" size="small" @click="addedSigners.splice(i, 1)">移除</el-button>
+                </div>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="editVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmEdit">确认保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 发起合同 -->
+          <el-dialog v-model="createVisible" title="发起合同" width="820px" top="6vh" class="create-dialog" :close-on-click-modal="false">
+            <el-steps :active="createStep" align-center finish-status="success" class="cd-steps">
+              <el-step title="选择订单"></el-step>
+              <el-step title="确认发起"></el-step>
+            </el-steps>
+
+            <!-- 第一步：选择订单（信息不全时先弹「补全订单信息」再进入下一步） -->
+            <div v-if="createStep === 0" class="cd-body">
+              <el-form label-position="top">
+                <el-form-item label="关联订单" required>
+                  <el-select v-model="createForm.orderId" placeholder="搜索订单号或客户姓名" filterable style="width: 100%" @change="selectOrder">
+                    <el-option v-for="o in orderOptions" :key="o.id" :label="o.orderNo + '（' + o.customer + '）'" :value="o.id" :disabled="o.blocked">
+                      <span>{{ o.orderNo }}</span>
+                      <span style="float: right; color: var(--pg-text-secondary); font-size: 12px">
+                        {{ o.customer }} · {{ o.biz }} · ¥{{ o.amount.toLocaleString() }}
+                        <el-tag v-if="o.contractLabel" size="small" :type="o.blocked ? 'info' : 'warning'" effect="plain" style="margin-left: 6px">{{ o.contractLabel }}</el-tag>
+                        <el-tag v-if="o.noDeposit" size="small" type="warning" effect="plain" style="margin-left: 6px">未收定金 · 仅可存草稿</el-tag>
+                      </span>
+                    </el-option>
+                  </el-select>
+                </el-form-item>
+              </el-form>
+              <div v-if="selectedOrder" class="cd-order-card" style="margin-bottom: 14px">
+                <div class="cd-order-head">
+                  <span class="cd-order-no">{{ selectedOrder.orderNo }}</span>
+                  <el-tag size="small" :type="bizTag(selectedOrder.biz)" effect="light">{{ selectedOrder.biz }}</el-tag>
+                  <el-tag v-if="missingItems.length" size="small" type="warning" effect="light">信息不全 · 缺 {{ missingItems.length }} 项</el-tag>
+                  <div class="cd-order-actions">
+                    <el-button link type="warning" @click="openFixDialog('fix','order')">修正</el-button>
+                    <span class="cd-order-amount">¥{{ selectedOrder.amount?.toLocaleString() }}</span>
+                  </div>
+                </div>
+                <div class="cd-order-grid">
+                  <div class="cd-kv"><span class="k">客户</span><span class="v">{{ selectedOrder.customer }}</span></div>
+                  <div class="cd-kv"><span class="k">客户电话</span><span class="v">{{ selectedOrder.customerPhone }}</span></div>
+                  <div class="cd-kv"><span class="k">签约主体</span><span class="v">{{ selectedOrder.entity }}<span style="font-size:12px;color:var(--pg-text-secondary)">（不可修改）</span></span></div>
+                  <div class="cd-kv"><span class="k">产品/规格</span><span class="v">{{ selectedOrder.pkg }}</span></div>
+                  <div class="cd-kv"><span class="k">服务天数</span><span class="v">{{ selectedOrder.serviceDays }} 天</span></div>
+                  <div class="cd-kv"><span class="k">订单应收</span><span class="v">¥{{ selectedOrder.amount?.toLocaleString() }}</span></div>
+                  <div class="cd-kv"><span class="k">定金收款</span><span class="v" :style="selectedOrder.depositNo ? '' : 'color:#e6a23c'">{{ selectedOrder.depositNo ? selectedOrder.depositNo + ' · ¥' + (selectedOrder.depositAmount || 0).toLocaleString() : '无定金收款记录 · 可存草稿给客户先看合同，发起签署前需完成定金收款' }}</span></div>
+                  <div class="cd-kv"><span class="k">订单状态</span><span class="v">{{ selectedOrder.orderStatus || '—' }}</span></div>
+                  <div class="cd-kv"><span class="k">护理人员</span><span class="v">{{ contractCaregiver || '未指派，可在「修正/补全」中选择' }}</span></div>
+                  <div class="cd-kv cd-span3"><span class="k">排期锁档</span><span class="v">
+                      <span v-if="selectedOrder.locks && selectedOrder.locks.length">
+                        <span v-for="(l, i) in selectedOrder.locks" :key="i" style="margin-right: 14px">{{ l.staffName }} · {{ l.period }}（{{ l.status === 'locked' ? '锁档' : '定档' }}）</span>
+                      </span>
+                      <span v-else style="color:#e6a23c">未锁档 — 正常流程先在排期表基于订单锁档，再发起合同</span>
+                    </span></div>
+                </div>
+              </div>
+              <el-empty v-if="!selectedOrder" description="请先选择订单" :image-size="60" />
+            </div>
+
+            <!-- 第二步：确认发起（模板/签署方式可选，金额只读带出，正文预览即签约快照） -->
+            <div v-if="createStep === 1 && selectedOrder" class="cd-body">
+              <div class="cd-doc">
+                <div class="cd-doc-ico"><el-icon :size="22"><Document /></el-icon></div>
+                <div>
+                  <div class="cd-doc-title">{{ autoTitle }}</div>
+                  <div class="cd-doc-meta">{{ getTplName(createForm.tplCode) }} · 关联订单 {{ selectedOrder.orderNo }}</div>
+                </div>
+              </div>
+
+              <el-form label-position="top">
+                <div class="cd-card">
+                  <div class="cd-card-title">合同模板与签署方式</div>
+                  <el-form-item label="合同模板">
+                    <el-select v-model="createForm.tplCode" placeholder="选择合同模板" style="width: 100%" @change="onTplChange">
+                      <el-option v-for="t in filteredTplOptions" :key="t.code" :label="t.name" :value="t.code"></el-option>
+                    </el-select>
+                  </el-form-item>
+                  <div class="cd-sign-cards">
+                    <div class="cd-sign-card" :class="{ active: createForm.offline === '否' }" @click="createForm.offline = '否'">
+                      <el-icon class="sc-ico"><EditPen /></el-icon>
+                      <div>
+                        <div class="sc-name">电子签署（线上）</div>
+                        <div class="sc-desc">E签宝发送签署链接，实名认证后在线签署</div>
+                      </div>
+                    </div>
+                    <div class="cd-sign-card" :class="{ active: createForm.offline === '是' }" @click="createForm.offline = '是'">
+                      <el-icon class="sc-ico"><FolderChecked /></el-icon>
+                      <div>
+                        <div class="sc-name">线下已签 · 补录</div>
+                        <div class="sc-desc">上传已签合同文件，直接记为完成</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div v-if="createForm.offline === '是'" class="cd-grid2">
+                    <el-form-item label="合同签署时间">
+                      <el-date-picker v-model="createForm.signedAtInput" type="date" value-format="YYYY-MM-DD" placeholder="线下签署完成日期" style="width: 100%"></el-date-picker>
+                    </el-form-item>
+                    <el-form-item label="上传已签合同">
+                      <el-upload :auto-upload="false" v-model:file-list="offlineFiles" multiple>
+                        <el-button size="small"><el-icon style="margin-right: 4px"><Upload /></el-icon>选择文件</el-button>
+                        <template #tip><span style="font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px">PDF/Word/图片，单个≤30MB，最多10个</span></template>
+                      </el-upload>
+                    </el-form-item>
+                  </div>
+                </div>
+
+                <div class="cd-card">
+                  <div class="cd-card-title">核对与修正 <span class="cd-card-hint">合同内容取自订单与客户档案，有误请修正（写回订单/档案，不在合同上改）</span></div>
+                  <div class="cd-diff" :class="{ warn: totalDiff !== 0 }">
+                    <el-icon><ScaleToOriginal /></el-icon>
+                    <span v-if="totalDiff === 0">金额对账一致：订单应收 ¥{{ selectedOrder.amount.toLocaleString() }} = 合同应收总额 ¥{{ (createForm.totalAmount || 0).toLocaleString() }}</span>
+                    <span v-else>订单应收 ¥{{ selectedOrder.amount.toLocaleString() }}，合同应收总额 ¥{{ (createForm.totalAmount || 0).toLocaleString() }}，差额 {{ totalDiff > 0 ? '+' : '' }}¥{{ totalDiff.toLocaleString() }}，请修正订单金额后再发起</span>
+                  </div>
+                  <div style="margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap">
+                    <el-button link type="warning" size="small" @click="openFixDialog('fix','order')">修正金额/产品</el-button>
+                    <el-button link type="warning" size="small" @click="openFixDialog('fix','customer')">修正客户信息</el-button>
+                    <el-button link type="warning" size="small" @click="openFixDialog('fix','service')">修正服务地点</el-button>
+                  </div>
+                </div>
+
+                <div v-if="caregiverIdMissing" class="cd-diff warn" style="margin-top:0">
+                  <el-icon><WarningFilled /></el-icon>
+                  <span>丙方 {{ contractCaregiver }} 的证件号为空：合同丙方栏无法带出，请先在护理人员档案补全证件号再发起签署</span>
+                </div>
+
+                <div class="cd-card">
+                  <div class="cd-card-title">合同正文预览 <span class="cd-card-hint">即发起后存入合同的签约快照，与详情·合同内容一致</span></div>
+                  <contract-body :content="previewContent" :mask-id="maskId" :rmb-upper="rmbUpper" :sign-mode-tag="signModeTag"></contract-body>
+                </div>
+
+                <div class="cd-diff" style="margin-top:0">
+                  <el-icon><InfoFilled /></el-icon>
+                  <span v-if="createForm.offline === '是'">补录后合同直接记为「完成」，并同步触发丙方档期锁档转定档、订单转「已签署未服务」。</span>
+                  <span v-else>发起后合同进入「签署中」，客户与签署方收到 E签宝签署链接；三方签署完成后，丙方档期锁档转定档、订单转「已签署未服务」。</span>
+                </div>
+                <div v-if="!selectedOrder.depositNo" style="margin-top: 12px; padding: 10px 12px; border: 1px solid #faecd8; background: #fdf6ec; border-radius: 4px; color: #b8860b; font-size: 13px; line-height: 1.6">该订单尚无定金收款记录，不能发起签署：可先「存草稿」把合同发给客户看，客户确认后在收款登记完成定金，再发起。</div>
+              </el-form>
+            </div>
+
+            <template #footer>
+              <el-button v-if="createStep === 0" @click="createVisible = false">取消</el-button>
+              <el-button v-if="createStep === 0" type="primary" :disabled="!selectedOrder" @click="goStep1">下一步</el-button>
+              <el-button v-if="createStep === 1" @click="createStep = 0">上一步</el-button>
+              <el-button v-if="createStep === 1" @click="saveDraft">存草稿</el-button>
+              <el-button v-if="createStep === 1" type="primary" @click="confirmCreate">发起合同</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 补全 / 修正订单信息（发起合同前置关卡：保存即写回订单与客户档案） -->
+          <el-dialog v-model="fixVisible" title="补全 / 修正订单信息" width="1040px" top="4vh" class="fix-dialog" append-to-body :close-on-click-modal="false">
+            <div class="cd-fix-hint" style="margin-bottom: 12px">
+              <span v-if="missingItems.length">该订单缺 {{ missingItems.length }} 项：{{ missingItems.map(m => m.label).join('、') }}。补全后写回订单与客户档案。</span>
+              <span v-else>修改将写回订单 {{ selectedOrder?.orderNo }} 与客户档案；签约主体、业务类型不在此修改。</span>
+            </div>
+            <el-form label-position="top">
+
+              <div class="cd-card">
+                <div class="cd-card-title">
+                  客户档案（合同甲方栏）
+                  <el-tag v-if="missingOfGroup('customer').length" type="danger" size="small" style="margin-left:6px">缺 {{ missingOfGroup('customer').length }}</el-tag>
+                  <span class="cd-card-hint">保存后写回订单并同步客户档案</span>
+                </div>
+                <div class="cd-grid2">
+                  <el-form-item label="客户姓名" required>
+                    <el-input v-model="createForm.custName" placeholder="与客户证件一致"></el-input>
+                    <div class="cd-note">修改姓名将同步该客户名下所有订单与档案</div>
+                  </el-form-item>
+                  <el-form-item label="联系电话" required>
+                    <el-input v-model="createForm.custPhone" placeholder="11位手机号，用于接收签署通知"></el-input>
+                    <div v-if="fixErrors.custPhone" class="cd-err">{{ fixErrors.custPhone }}</div>
+                  </el-form-item>
+                  <el-form-item label="证件类型" required>
+                    <el-select v-model="createForm.idType" style="width: 100%">
+                      <el-option label="身份证" value="身份证"></el-option>
+                      <el-option label="护照" value="护照"></el-option>
+                      <el-option label="港澳台居民来往内地通行证" value="港澳台居民来往内地通行证"></el-option>
+                      <el-option label="军官证" value="军官证"></el-option>
+                      <el-option label="其他" value="其他"></el-option>
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="证件号" required>
+                    <el-input v-model="createForm.idNumber" placeholder="实名认证使用"></el-input>
+                    <div v-if="fixErrors.idNumber" class="cd-err">{{ fixErrors.idNumber }}</div>
+                  </el-form-item>
+                  <el-form-item label="与服务对象的关系" required>
+                    <el-select v-model="createForm.partyRel" placeholder="选择关系" style="width: 100%">
+                      <el-option v-for="r in ['本人','配偶','父母','子女','亲属','其他']" :key="r" :label="r" :value="r"></el-option>
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="常住地址" required>
+                    <el-input v-model="createForm.homeAddr" placeholder="省市区及门牌号"></el-input>
+                  </el-form-item>
+                  <el-form-item label="紧急联系人姓名" required>
+                    <el-input v-model="createForm.emergName" placeholder="请输入"></el-input>
+                  </el-form-item>
+                  <el-form-item label="紧急联系人关系" required>
+                    <el-select v-model="createForm.emergRel" placeholder="选择关系" style="width: 100%">
+                      <el-option v-for="r in ['配偶','父母','子女','兄弟姐妹','亲属','朋友','同事','其他']" :key="r" :label="r" :value="r"></el-option>
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="紧急联系人电话" required>
+                    <el-input v-model="createForm.emergPhone" placeholder="11位手机号"></el-input>
+                    <div v-if="fixErrors.emergPhone" class="cd-err">{{ fixErrors.emergPhone }}</div>
+                  </el-form-item>
+                </div>
+              </div>
+
+              <div class="cd-card">
+                <div class="cd-card-title">
+                  丙方（护理人员）
+                  <span class="cd-card-hint">来源：订单在排期表的锁档，证件号取护理人员档案</span>
+                </div>
+                <div>
+                  <el-form-item label="护理人员">
+                    <el-select v-model="orderEdit.caregiver" placeholder="选择护理人员（默认带出订单锁档）" filterable clearable style="width: 100%">
+                      <el-option v-for="c in caregiverOptions" :key="c.name" :label="c.name" :value="c.name">
+                        <span>{{ c.name }}</span>
+                        <span style="float: right; color: var(--pg-text-secondary); font-size: 12px">{{ c.period ? c.period + ' · ' + (c.lockStatus === 'locked' ? '锁档' : '定档') : c.jobs.join(' / ') }} · {{ c.idNumber ? maskId(c.idNumber) : '丙方栏待补' }}</span>
+                      </el-option>
+                    </el-select>
+                    <div v-if="selectedOrder && selectedOrder.locks && selectedOrder.locks.length > 1" class="cd-note">该订单在排期表锁档了 {{ selectedOrder.locks.length }} 名护理人员，选定一人签署丙方；签署完成后其档期转定档，其余未选中的锁档自动释放</div>
+                    <div v-if="selectedOrder && (!selectedOrder.locks || !selectedOrder.locks.length)" class="cd-err">该订单在排期表没有锁档：此处指派不会创建档期，正式丙方以排期锁档为准，建议先在排期表基于订单锁档</div>
+                  </el-form-item>
+                </div>
+              </div>
+
+              <div class="cd-card">
+                <div class="cd-card-title">
+                  订单金额与产品
+                  <span class="cd-card-hint">改动直接写回订单，费用构成同步刷新</span>
+                </div>
+                <div class="cd-grid3">
+                  <el-form-item label="产品/规格">
+                    <el-select v-model="orderEdit.pkg" placeholder="选择产品规格" style="width: 100%" @change="recalcEditPkgAmount">
+                      <el-option v-for="p in editPkgOptions" :key="p.value" :label="p.value" :value="p.value">
+                        <span>{{ p.value }}</span>
+                        <span style="float: right; color: var(--pg-text-secondary); font-size: 12px">¥{{ p.rate }}/天</span>
+                      </el-option>
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="服务天数"><el-input-number v-model="orderEdit.serviceDays" :min="1" style="width: 100%" @change="recalcEditPkgAmount"></el-input-number></el-form-item>
+                  <el-form-item label="折扣率（%）"><el-input-number v-model="orderEdit.discount" :min="1" :max="100" :step="5" style="width: 100%"></el-input-number></el-form-item>
+                  <el-form-item label="套餐金额（折前）"><el-input-number v-model="orderEdit.pkgAmount" :min="0" style="width: 100%"></el-input-number></el-form-item>
+                  <el-form-item label="节日加收"><el-input-number v-model="orderEdit.holidayAmount" :min="0" style="width: 100%"></el-input-number></el-form-item>
+                  <el-form-item label="订单应收（自动）"><span class="cd-amount" style="line-height:32px">¥{{ editAmount.toLocaleString() }}</span></el-form-item>
+                </div>
+              </div>
+
+              <div class="cd-card">
+                <div class="cd-card-title">
+                  服务地点与服务过程
+                  <span class="cd-card-hint">来源：订单服务信息，保存后写回订单</span>
+                </div>
+                <div>
+                  <div class="cd-grid3">
+                    <el-form-item label="服务地点方式">
+                      <el-radio-group v-model="orderEdit.addrSame">
+                        <el-radio label="是">与客户地址一致</el-radio>
+                        <el-radio label="否">单独填写</el-radio>
+                      </el-radio-group>
+                    </el-form-item>
+                    <el-form-item v-if="selectedOrder && selectedOrder.biz !== '月嫂'" label="是否住家">
+                      <el-select v-model="orderEdit.stayHome" clearable placeholder="选填" style="width: 100%">
+                        <el-option v-for="o in stayHomeOptions" :key="o" :label="o" :value="o"></el-option>
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item v-if="selectedOrder && selectedOrder.biz !== '月嫂'" label="服务时段">
+                      <el-select v-model="orderEdit.servicePeriod" clearable placeholder="选填" style="width: 100%">
+                        <el-option v-for="o in servicePeriodOptions" :key="o" :label="o" :value="o"></el-option>
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item v-if="selectedOrder && selectedOrder.biz !== '月嫂'" label="服务场所">
+                      <el-select v-model="orderEdit.servicePlace" clearable placeholder="选填" style="width: 100%">
+                        <el-option v-for="o in servicePlaceOptions" :key="o" :label="o" :value="o"></el-option>
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item label="上户日期">
+                      <el-date-picker v-model="orderEdit.startDate" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width: 100%"></el-date-picker>
+                    </el-form-item>
+                    <el-form-item label="服务地址" class="cd-full">
+                      <el-input
+                        :model-value="orderEdit.addrSame === '是' ? (createForm.homeAddr || '') : orderEdit.address"
+                        :disabled="orderEdit.addrSame === '是'"
+                        :placeholder="orderEdit.addrSame === '是' ? '与客户常住地址一致' : '省市区及门牌号'"
+                        @update:model-value="v => orderEdit.address = v"
+                      ></el-input>
+                    </el-form-item>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cd-card">
+                <div class="cd-card-title">
+                  业务信息与补充约定
+                  <el-tag v-if="missingOfGroup('biz').length" type="danger" size="small" style="margin-left:6px">缺 {{ missingOfGroup('biz').length }}</el-tag>
+                  <span class="cd-card-hint">来源：订单（合同模板占位符），保存后写回订单</span>
+                </div>
+                <div>
+                  <div class="cd-grid2" v-if="tplFields.length">
+                    <template v-for="field in tplFields" :key="field.key">
+                      <el-form-item :required="field.required" :class="field.type === 'textarea' ? 'cd-full' : ''">
+                        <template #label>
+                          <span>{{ field.label }}</span>
+                          <el-tag v-if="field.required && !createForm[field.key]" type="danger" size="small" style="margin-left: 4px">待填</el-tag>
+                          <el-tag v-else-if="!field.required" size="small" type="info" effect="plain" style="margin-left: 4px">选填</el-tag>
+                        </template>
+                        <el-input v-if="field.type === 'text'" v-model="createForm[field.key]" :placeholder="field.placeholder"></el-input>
+                        <el-input v-else-if="field.type === 'textarea'" v-model="createForm[field.key]" type="textarea" :rows="2" :placeholder="field.placeholder"></el-input>
+                        <el-date-picker v-else-if="field.type === 'date'" v-model="createForm[field.key]" type="date" value-format="YYYY-MM-DD" :placeholder="field.placeholder" style="width: 100%"></el-date-picker>
+                        <el-input-number v-else-if="field.type === 'number'" v-model="createForm[field.key]" :min="field.min || 0" :placeholder="field.placeholder" style="width: 100%"></el-input-number>
+                        <el-select v-else-if="field.type === 'select'" v-model="createForm[field.key]" :placeholder="field.placeholder" :clearable="!field.required" style="width: 100%">
+                          <el-option v-for="opt in field.options" :key="opt" :label="opt" :value="opt"></el-option>
+                        </el-select>
+                        <el-select v-else-if="field.type === 'multiselect'" v-model="createForm[field.key]" multiple :placeholder="field.placeholder" style="width: 100%">
+                          <el-option v-for="opt in field.options" :key="opt" :label="opt" :value="opt"></el-option>
+                        </el-select>
+                      </el-form-item>
+                    </template>
+                  </div>
+                  <el-form-item label="补充约定">
+                    <el-input v-model="orderEdit.suppContent" type="textarea" :rows="2" placeholder="如餐食范围、夜间哺乳安排等，写入合同「其他补充约定」"></el-input>
+                  </el-form-item>
+                </div>
+              </div>
+
+            </el-form>
+            <template #footer>
+              <el-button @click="fixVisible = false">取消</el-button>
+              <el-button @click="saveOrderComplete(false)">仅保存</el-button>
+              <el-button type="primary" @click="saveOrderComplete(true)">保存并继续</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        const statusOptions = ['草稿', '签署中', '完成', '撤销', '取消', '过期', '拒签'];
+
+        const tableData = ref(SharedData.contracts());
+
+        const keyword = ref('');
+        const statusFilter = ref('');
+        const entityFilter = ref('');
+        const dateRange = ref([]);
+        const currentPage = ref(1);
+        const pageSize = 10;
+
+        const entityOptions = computed(() => {
+          const entities = new Set();
+          tableData.value.forEach(r => {
+            const entity = r.signers.find(s => s.type === '主体');
+            if (entity) entities.add(entity.name);
+          });
+          return [...entities];
+        });
+
+        // 创建时间统一成 YYYY-MM-DD 再比较（种子是 2026-09-01，新建合同是 2026/10/21）
+        const dateKey = (v) => {
+          const m = String(v || '').trim().match(/^(\d{4})[-/](\d{2})[-/](\d{2})/);
+          return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+        };
+        const createdTs = (v) => {
+          const t = new Date(String(v || '').replace(/-/g, '/')).getTime();
+          return isNaN(t) ? 0 : t;
+        };
+        const filteredData = computed(() => tableData.value.filter(item => {
+          const kw = keyword.value.trim();
+          const matchKw = !kw || item.code.includes(kw) || item.customerPhone?.includes(kw) || item.signers.some(s => s.name.includes(kw));
+          const matchStatus = !statusFilter.value || item.status === statusFilter.value;
+          const matchEntity = !entityFilter.value || item.signers.some(s => s.type === '主体' && s.name === entityFilter.value);
+          let matchDate = true;
+          if (dateRange.value && dateRange.value.length === 2) {
+            const createDate = dateKey(item.createdAt);
+            matchDate = createDate >= dateRange.value[0] && createDate <= dateRange.value[1];
+          }
+          return matchKw && matchStatus && matchEntity && matchDate;
+        }).sort((a, b) => createdTs(b.createdAt) - createdTs(a.createdAt)));
+
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+
+        const statusTag = (s) => ({
+          '草稿': 'info', '签署中': 'warning', '完成': 'success',
+          '撤销': 'info', '取消': 'info', '过期': 'danger', '拒签': 'danger'
+        }[s] || 'info');
+
+        // 同订单第 N 次签约（按创建时间排序）
+        const signSeq = (row) => {
+          const sibs = tableData.value.filter(c => c.orderNo === row.orderNo)
+            .sort((a, b) => createdTs(a.createdAt) - createdTs(b.createdAt));
+          return sibs.findIndex(c => c.id === row.id) + 1;
+        };
+
+        const bizTag = (b) => ({
+          '月嫂': 'primary', '育婴师': 'success', '养老': 'warning'
+        }[b] || 'info');
+
+        const paymentTypeTag = (m) => ({ '动态支付码': 'primary', '银行转账': 'success' }[m] || 'info');
+
+        // 从签署方中提取各角色名称
+        const getCustomerName = (row) => row.signers?.find(s => s.type === '客户')?.name || '';
+        const getEntityName = (row) => row.signers?.find(s => s.type === '主体')?.name || '';
+        // 护理人员列：签署方里的丙方优先；生效/签署中的合同回落到订单已指派的丙方；其余留空，不再显示「已派单/待派单」
+        const caregiverOf = (row) => {
+          const signer = (row.signers || []).find(s => s.type === '护理人员');
+          if (signer && signer.name) return signer.name;
+          if (['完成', '取消', '签署中'].includes(row.status)) {
+            const o = orderList.value.find(x => x.orderNo === row.orderNo);
+            return (o && o.caregiverName) || '';
+          }
+          return '';
+        };
+        // 客户签署时间：优先取显式字段，其次从签署记录里找「客户签署」，线下补录/模拟签署回落到合同完成时间
+        const customerSignAt = (row) => {
+          if (!row) return '—';
+          if (row.customerSignedAt) return row.customerSignedAt;
+          const rec = (row.signRecords || []).find(r => r.action === '客户签署');
+          if (rec) return rec.time || '—';
+          if (row.status === '完成' && row.signedAt) return row.signedAt;
+          return '—';
+        };
+        // 签署方式：线上签署（E签宝电子签）/ 线下签署（纸质签订后补录）；无显式字段的历史合同默认线上
+        const signModeOf = (row) => (row && row.signMode) || '线上签署';
+        const signModeTag = (m) => (m === '线下签署' ? 'warning' : 'success');
+
+        const detailVisible = ref(false);
+        const detailTab = ref('info');
+        const cur = ref({});
+        const curOrder = computed(() => orderList.value.find(o => o.orderNo === cur.value.orderNo) || null);
+        const curPayments = computed(() => (curOrder.value && curOrder.value.payments) || []);
+        const curRefunds = computed(() => (curOrder.value && curOrder.value.refunds) || []);
+        const curOrderStatus = computed(() => (curOrder.value && curOrder.value.orderStatus) || cur.value.orderStatus || '');
+        const viewDetail = (row) => {
+          cur.value = row;
+          detailTab.value = 'info';
+          detailVisible.value = true;
+        };
+
+        // 支持 ?contractNo= 或 #contractNo= 深链：自动打开对应合同详情
+        (function checkOpenContract() {
+          const target = new URLSearchParams(window.location.search).get('contractNo')
+            || new URLSearchParams(window.location.hash.replace(/^#/, '')).get('contractNo');
+          if (!target) return;
+          const row = tableData.value.find(r => r.code === target);
+          if (row) viewDetail(row);
+          else ElementPlus.ElMessage.warning('未找到合同 ' + target);
+        })();
+
+        const downloadContract = (row) => {
+          ElementPlus.ElMessage.success('合同 ' + row.code + ' 下载中（原型演示）');
+        };
+
+        const previewContract = (row) => {
+          // 预览 = 打开合同正文（与详情·合同内容同一只读视图）
+          cur.value = row;
+          detailTab.value = 'content';
+          detailVisible.value = true;
+        };
+
+        const goOrder = (orderNo) => { window.location.href = 'order-detail.html#orderNo=' + orderNo; };
+
+        // 草稿状态操作：发起签署（草稿可无定金先建，给客户看合同；发起必须已收定金）
+        const startSign = (row) => {
+          const active = tableData.value.find(c => c.orderNo === row.orderNo && c.code !== row.code && (c.status === '完成' || c.status === '签署中'));
+          if (active) {
+            ElementPlus.ElMessage.warning('订单 ' + row.orderNo + ' 已有' + active.status + '合同 ' + active.code + '，本草稿不可发起；后续调整请走订单变更');
+            return;
+          }
+          const o = orderList.value.find(x => x.orderNo === row.orderNo);
+          if (o && !o.depositNo) {
+            ElementPlus.ElMessage.warning('订单 ' + row.orderNo + ' 尚无定金收款记录，不可发起签署；草稿可继续发给客户查看合同，客户付款后请先在收款登记完成定金收款');
+            return;
+          }
+          ElementPlus.ElMessageBox.confirm(
+            '发起后合同进入签署流程，客户和签署方将收到签署通知。确定发起吗？',
+            '发起合同 ' + row.code,
+            { confirmButtonText: '确定发起', cancelButtonText: '取消', type: 'info' }
+          ).then(() => {
+            row.status = '签署中';
+            // 草稿发起即走 E签宝在线签署链接，签署方式固定为线上
+            row.signMode = '线上签署';
+            row.signRecords.push({ action: '发起签署', time: new Date().toLocaleString(), operator: '销售-王**', note: '草稿发起，进入签署流程' });
+            SharedData.upsertContract(row);
+            ElementPlus.ElMessage.success('合同 ' + row.code + ' 已发起签署');
+          }).catch(() => {});
+        };
+
+        const editVisible = ref(false);
+        const newSigner = ref('');
+        const addedSigners = ref([]);
+
+        // 追加签署人只有一种角色：护理人员（丙方补签/加签）；客户与签约主体发起时已确定，不可追加
+        const caregiverSigners = (row) => (row && row.signers ? row.signers.filter(s => s.type === '护理人员') : []);
+        const appendCaregiverOptions = computed(() => {
+          const row = cur.value;
+          if (!row || !row.code) return [];
+          const o = orderList.value.find(x => x.orderNo === row.orderNo);
+          const job = bizToCaregiverJob[(o && o.biz) || row.biz];
+          const taken = new Set(caregiverSigners(row).map(s => s.name));
+          addedSigners.value.forEach(s => taken.add(s.name));
+          const locks = ((o && o.locks) || []).map(l => {
+            const r = caregiverRoster.find(c => c.name === l.staffName);
+            return { name: l.staffName, jobs: [l.status === 'locked' ? '锁档' : '定档'], idNumber: r ? r.idNumber : '', period: l.period, lockStatus: l.status };
+          });
+          const base = locks.length ? locks : caregiverRoster.filter(c => !job || c.jobs.includes(job)).map(r => ({ ...r }));
+          return base.filter(c => !taken.has(c.name));
+        });
+
+        const editContract = (row) => {
+          cur.value = row;
+          newSigner.value = '';
+          addedSigners.value = [];
+          editVisible.value = true;
+        };
+
+        const addSigner = () => {
+          if (!newSigner.value) {
+            ElementPlus.ElMessage.warning('请选择要追加的护理人员');
+            return;
+          }
+          const c = appendCaregiverOptions.value.find(x => x.name === newSigner.value);
+          if (!c) {
+            ElementPlus.ElMessage.warning('该护理人员已在签署方中');
+            return;
+          }
+          addedSigners.value.push({ name: c.name, role: '护理人员', idNumber: c.idNumber || '' });
+          newSigner.value = '';
+        };
+
+        const confirmEdit = () => {
+          if (addedSigners.value.length === 0) {
+            editVisible.value = false;
+            return;
+          }
+          const names = addedSigners.value.map(s => s.name + '（' + (s.idNumber ? maskId(s.idNumber) : '丙方栏待补') + '）').join('、');
+          // 真正加进签署方（未读，等其完成实名认证与签署），并写签署记录留痕
+          addedSigners.value.forEach(s => {
+            if (!cur.value.signers) cur.value.signers = [];
+            cur.value.signers.push({ name: s.name, type: '护理人员', read: false });
+          });
+          cur.value.signRecords.push({ action: '追加护理人员签署人', time: new Date().toLocaleString(), operator: '销售-王**', note: names + ' 已收到签署通知' });
+          SharedData.upsertContract(cur.value);
+          const missingId = addedSigners.value.filter(s => !s.idNumber).map(s => s.name);
+          let tip = '已追加护理人员签署人：' + names + '，签署通知已发送';
+          if (missingId.length) tip += '；' + missingId.join('、') + ' 证件号为空，需在护理人员档案补全后方可完成签署';
+          ElementPlus.ElMessage[missingId.length ? 'warning' : 'success'](tip);
+          editVisible.value = false;
+        };
+
+        const deleteContract = (row) => {
+          ElementPlus.ElMessageBox.confirm(
+            '删除后不可恢复，确定删除合同「' + row.code + '」吗？',
+            '删除合同',
+            { confirmButtonText: '确定删除', cancelButtonText: '取消', type: 'danger' }
+          ).then(() => {
+            const index = tableData.value.findIndex(item => item.id === row.id);
+            if (index > -1) {
+              tableData.value.splice(index, 1);
+              SharedData.removeContract(row.code);
+              if (detailVisible.value && cur.value.code === row.code) detailVisible.value = false;
+              ElementPlus.ElMessage.success('合同已删除');
+            }
+          }).catch(() => {});
+        };
+
+        // 签署中状态操作
+        const urgeSign = (row) => {
+          ElementPlus.ElMessage.success('已向未签署方发送催签通知（原型演示）');
+        };
+
+        const revokeContract = (row) => {
+          ElementPlus.ElMessageBox.confirm(
+            '撤销后，本次签署流程将终止，合同状态变为「撤销」。确定撤销吗？',
+            '撤销合同',
+            { confirmButtonText: '确定撤销', cancelButtonText: '取消', type: 'warning' }
+          ).then(() => {
+            row.status = '撤销';
+            row.signRecords.push({ action: '撤销合同', time: new Date().toLocaleString(), operator: '销售-王**', note: '手动撤销签署流程' });
+            SharedData.upsertContract(row);
+            ElementPlus.ElMessage.success('合同 ' + row.code + ' 已撤销');
+          }).catch(() => {});
+        };
+
+        // 完成状态操作：取消（签错合同，取消后可重新发起）
+        // 取消门槛：仅限订单尚未开始服务（意向订单/已签署未服务）；订单服务中/服务完成后合同不可取消
+        const canVoid = (row) => {
+          if (row.status !== '完成') return false;
+          const o = orderList.value.find(x => x.orderNo === row.orderNo);
+          const st = (o && o.orderStatus) || row.orderStatus || '';
+          return st !== '服务中' && st !== '服务完成';
+        };
+        const voidContract = (row) => {
+          if (!canVoid(row)) {
+            ElementPlus.ElMessage.warning('订单 ' + row.orderNo + ' 已开始服务，合同不可取消；费用调整请走订单变更，终止服务请走退款流程');
+            return;
+          }
+          ElementPlus.ElMessageBox.prompt(
+            '取消后本合同不再具有效力（已收款项仍挂在订单上，不随合同取消），该订单可重新发起合同；档期定档与订单状态保持不变，不做回退。请填写取消原因，将写入签署记录留痕。',
+            '取消合同 ' + row.code,
+            {
+              confirmButtonText: '确定取消',
+              cancelButtonText: '取消',
+              type: 'warning',
+              inputPlaceholder: '如：合同金额写错 / 级别签错 / 签约主体有误',
+              inputValidator: (v) => (v && v.trim().length >= 4) ? true : '请填写不少于 4 个字的取消原因'
+            }
+          ).then(({ value }) => {
+            row.status = '取消';
+            row.voidReason = value.trim();
+            row.signRecords.push({ action: '合同取消', time: new Date().toLocaleString(), operator: '销售-王**', note: '取消原因：' + value.trim() });
+            SharedData.upsertContract(row);
+            const o = orderList.value.find(x => x.orderNo === row.orderNo);
+            const st = (o && o.orderStatus) || row.orderStatus || '';
+            ElementPlus.ElMessage.success('合同 ' + row.code + ' 已取消，可在该订单上重新发起合同；档期与订单状态不回退（订单仍为「' + (st || '已签署未服务') + '」）');
+          }).catch(() => {});
+        };
+
+        const reinitContract = (row) => {
+          detailVisible.value = false;
+          openCreateDialog();
+          // 预选回原合同所在订单，重新发起产生新的合同记录（第 N+1 次签约）
+          const order = orderList.value.find(o => o.orderNo === row.orderNo);
+          if (!order) {
+            ElementPlus.ElMessage.warning('订单 ' + row.orderNo + ' 暂不在可发起订单清单内（原型数据范围），请手动选择订单');
+            return;
+          }
+          createForm.value.orderId = order.id;
+          selectOrder(order.id);
+        };
+
+        // 发起合同相关
+        const createVisible = ref(false);
+        const createStep = ref(0);
+        const selectedOrder = ref(null);
+        const newContractCode = ref('');
+
+        // 发起合同表单
+        const createForm = ref({
+          orderId: '',
+          tplCode: '',
+          custName: '',
+          custPhone: '',
+          idType: '身份证',
+          idNumber: '',
+          addrSame: '是',
+          address: '',
+          discount: 100,
+          pkgAmount: undefined,
+          holidayFee: 0,
+          totalAmount: undefined,
+          depositFee: undefined,
+          balanceFee: undefined,
+          offline: '否',
+          signedAtInput: '',
+          partyRel: '',
+          homeAddr: '',
+          emergName: '',
+          emergRel: '',
+          emergPhone: ''
+        });
+        const offlineFiles = ref([]);
+
+        // 金额手动覆盖标记
+        const totalManual = ref(false);
+        const balanceManual = ref(false);
+
+        // 自动联动：总额 = 套餐 + 节日加收；尾款 = 总额 − 定金（手动覆盖后停止联动，直到重新选择订单）
+        watch([() => createForm.value.pkgAmount, () => createForm.value.holidayFee], () => {
+          if (!totalManual.value) {
+            createForm.value.totalAmount = (createForm.value.pkgAmount || 0) + (createForm.value.holidayFee || 0);
+          }
+        });
+        watch([() => createForm.value.totalAmount, () => createForm.value.depositFee], () => {
+          if (!balanceManual.value) {
+            createForm.value.balanceFee = (createForm.value.totalAmount || 0) - (createForm.value.depositFee || 0);
+          }
+        });
+
+        // 合同应收总额与订单应收的差额
+        const totalDiff = computed(() => {
+          if (!selectedOrder.value) return 0;
+          return (createForm.value.totalAmount || 0) - (selectedOrder.value.amount || 0);
+        });
+
+        // 待补清单：订单带出后仍缺失的字段（发起合同前置关卡的检查项）
+        const missingItems = computed(() => {
+          if (!selectedOrder.value) return [];
+          const f = createForm.value;
+          const items = [];
+          if (!f.custName) items.push({ key: 'custName', label: '客户姓名' });
+          if (!f.custPhone) items.push({ key: 'custPhone', label: '联系电话' });
+          // 甲方栏必填项与客户详情共用一套口径
+          items.push(...SharedData.missingCustomerSignFields({
+            idNumber: f.idNumber, partyRel: f.partyRel, homeAddr: f.homeAddr,
+            emergName: f.emergName, emergRel: f.emergRel, emergPhone: f.emergPhone
+          }));
+          tplFields.value.forEach(fd => { if (fd.required && !f[fd.key]) items.push({ key: fd.key, label: fd.label }); });
+          return items;
+        });
+
+        // 补全/修正订单信息弹窗：保存即写回订单（不保留修正记录；订单数据修正置顶、默认展开、无需原因）
+        const fixVisible = ref(false);
+        const fixMode = ref('complete'); // complete = 信息补全，fix = 主动修正
+        const orderEdit = ref({ pkg: '', serviceDays: 1, discount: 100, pkgAmount: 0, holidayAmount: 0, caregiver: '', addrSame: '是', address: '', stayHome: '', servicePeriod: '', servicePlace: '', startDate: '', suppContent: '' });
+        // 服务过程枚举（与订单管理同一套取值）
+        const stayHomeOptions = ['是', '否'];
+        const servicePeriodOptions = ['白班', '住家', '钟点', '夜间陪护'];
+        const servicePlaceOptions = ['居家', '养老院', '医院'];
+        // 弹窗内校验错误（保存时逐字段校验，命中即在字段下方红字提示）
+        const fixErrors = ref({});
+        // 产品规格目录（与订单管理产品价一致；修正弹窗按 档率×服务天数 重估套餐金额）
+        const pkgCatalog = {
+          '月嫂': [
+            { value: '月嫂服务 · Y3级别', rate: 500 },
+            { value: '月嫂服务 · Y4级别', rate: 600 },
+            { value: '月嫂服务 · S5级别', rate: 533 },
+            { value: '月嫂服务 · S6级别', rate: 583 },
+            { value: '月嫂服务 · S7级别', rate: 633 }
+          ],
+          '育婴师': [
+            { value: '育婴师服务 · 标准级', rate: 400 },
+            { value: '育婴师服务 · 高级', rate: 480 }
+          ],
+          '养老': [
+            { value: '养老护工服务 · 标准级', rate: 327 },
+            { value: '养老护工服务 · 高级', rate: 400 }
+          ]
+        };
+        const editPkgOptions = computed(() => {
+          const biz = selectedOrder.value?.biz;
+          const list = pkgCatalog[biz] || [];
+          const curPkg = orderEdit.value.pkg;
+          if (curPkg && !list.some(p => p.value === curPkg)) return [{ value: curPkg, rate: 0 }].concat(list);
+          return list;
+        });
+        const recalcEditPkgAmount = () => {
+          const p = editPkgOptions.value.find(x => x.value === orderEdit.value.pkg);
+          if (p && p.rate) orderEdit.value.pkgAmount = p.rate * (orderEdit.value.serviceDays || 0);
+        };
+        // 修正弹窗里的订单应收：套餐按弹窗折扣折后 + 节日加收
+        const editAmount = computed(() => {
+          const discount = (orderEdit.value.discount || 100);
+          return Math.round((orderEdit.value.pkgAmount || 0) * discount / 100) + (orderEdit.value.holidayAmount || 0);
+        });
+        const resetOrderEdit = () => {
+          const o = selectedOrder.value;
+          // 护理人员默认带出订单锁档：仅锁档 1 人时直接选中；锁 2 人以上由销售在弹窗中确认丙方
+          const autoCaregiver = o.caregiverName || (o.locks && o.locks.length === 1 ? o.locks[0].staffName : '');
+          orderEdit.value = {
+            pkg: o.pkg, serviceDays: o.serviceDays, discount: o.discount || 100,
+            pkgAmount: o.pkgAmount || 0, holidayAmount: o.holidayAmount || 0,
+            caregiver: autoCaregiver, addrSame: o.addrSame || '是', address: o.address || o.homeAddr || '',
+            stayHome: o.stayHome || '', servicePeriod: o.servicePeriod || '', servicePlace: o.servicePlace || '',
+            startDate: o.startDate || '', suppContent: o.suppContent || ''
+          };
+        };
+        // 缺项按分组归类：customer = 甲方栏，biz = 合同模板占位字段
+        const missingOfGroup = (g) => {
+          if (g === 'customer') return missingItems.value.filter(m => ['custName', 'custPhone', 'idNumber', 'partyRel', 'homeAddr', 'emergName', 'emergRel', 'emergPhone'].includes(m.key));
+          if (g === 'biz') return missingItems.value.filter(m => m.key && !['custName', 'custPhone', 'idNumber', 'partyRel', 'homeAddr', 'emergName', 'emergRel', 'emergPhone'].includes(m.key));
+          return [];
+        };
+        // 弹窗内字段校验：命中即写 fixErrors 并返回 false，阻断保存
+        const validateFix = () => {
+          const err = {};
+          const f = createForm.value;
+          const phoneRe = /^1[\d*]{10}$/;
+          const idRe = /^[0-9Xx*]{15,18}$/;
+          if (f.custPhone && !phoneRe.test(f.custPhone)) err.custPhone = '联系电话需为 11 位手机号';
+          if (f.emergPhone && !phoneRe.test(f.emergPhone)) err.emergPhone = '紧急联系人电话需为 11 位手机号';
+          if (f.idNumber && f.idType === '身份证' && !idRe.test(f.idNumber)) err.idNumber = '身份证号需为 15–18 位（末位可为 X）';
+          fixErrors.value = err;
+          return Object.keys(err).length === 0;
+        };
+        // 护理人员档案（与护理人员管理同一套数据；按订单业务类型筛选岗位，一人可多岗）
+        // 护理人员候选 = 护理人员档案派生（证件号来自档案；工作状态非「在册」的人员不进入候选）
+        const caregiverRoster = SharedData.caregiverRoster();
+        // 订单业务类型 → 护理岗位映射；可选护理人员：优先订单在排期表的锁档，未锁档时回退岗位档案
+        const bizToCaregiverJob = { '月嫂': '月嫂', '育婴师': '育婴师', '养老': '养老护工' };
+        const rosterEntry = (name, o) => {
+          const r = caregiverRoster.find(c => c.name === name);
+          return r ? { ...r } : { name, jobs: ['已指派'], idNumber: o?.caregiverIdNo || '' };
+        };
+        const caregiverOptions = computed(() => {
+          const o = selectedOrder.value;
+          const job = bizToCaregiverJob[o?.biz];
+          const rosterList = caregiverRoster.filter(c => !job || c.jobs.includes(job));
+          const base = (o && o.locks && o.locks.length)
+            ? o.locks.map(l => {
+                const r = caregiverRoster.find(c => c.name === l.staffName);
+                return { name: l.staffName, jobs: [l.status === 'locked' ? '锁档' : '定档'], idNumber: r ? r.idNumber : '', period: l.period, lockStatus: l.status };
+              })
+            : rosterList;
+          const cur = orderEdit.value.caregiver;
+          // 当前已指派人员不在候选清单时仍保留，避免下拉显示空值
+          if (cur && !base.some(c => c.name === cur)) return [rosterEntry(cur, o)].concat(base);
+          return base;
+        });
+        // 丙方（护理人员）在排期表上的档期：锁档在前、签署成功转定档
+        const caregiverLock = computed(() => {
+          const o = selectedOrder.value;
+          if (!o || !o.locks || !o.locks.length) return null;
+          if (!o.caregiverName) return o.locks.length === 1 ? o.locks[0] : null;
+          return o.locks.find(l => l.staffName === o.caregiverName) || null;
+        });
+        const caregiverLockText = computed(() => {
+          const l = caregiverLock.value;
+          if (!l) return '';
+          return ' · 档期 ' + l.period + '（' + (l.status === 'locked' ? '锁档，签署完成后转定档' : '定档') + '）';
+        });
+        // 合同丙方护理人员：订单已指派优先，否则单锁档订单自动带出锁档人员
+        const contractCaregiver = computed(() => {
+          const o = selectedOrder.value;
+          if (!o) return '';
+          return o.caregiverName || (caregiverLock.value ? caregiverLock.value.staffName : '');
+        });
+        const contractCaregiverIdNo = computed(() => {
+          const o = selectedOrder.value;
+          const name = contractCaregiver.value;
+          if (!name) return '';
+          if (o && o.caregiverName === name && o.caregiverIdNo) return o.caregiverIdNo;
+          const r = caregiverRoster.find(c => c.name === name);
+          return r ? r.idNumber : '';
+        });
+        // 丙方证件号缺失：合同丙方栏带不出，发起前在确认页红字提示
+        const caregiverIdMissing = computed(() => !!contractCaregiver.value && !contractCaregiverIdNo.value);
+        const openFixDialog = (mode, focus) => {
+          if (!selectedOrder.value) {
+            ElementPlus.ElMessage.warning('请先选择关联订单');
+            return;
+          }
+          fixMode.value = mode || (missingItems.value.length ? 'complete' : 'fix');
+          resetOrderEdit();
+          fixErrors.value = {};
+          fixVisible.value = true;
+          // 卡片常显不折叠；弹窗加高后按入口滚动到对应卡片，无入口时滚到首个缺项分组
+          const order = ['customer', 'caregiver', 'order', 'service', 'biz'];
+          let target = focus;
+          if (!target) {
+            if (missingOfGroup('customer').length) target = 'customer';
+            else if (missingOfGroup('biz').length) target = 'biz';
+          }
+          const idx = order.indexOf(target);
+          if (idx > 0) {
+            setTimeout(() => {
+              const card = document.querySelectorAll('.fix-dialog .cd-card')[idx];
+              if (card) card.scrollIntoView({ block: 'start' });
+            }, 80);
+          }
+        };
+
+        // 第一步「下一步」：订单信息不全 → 先弹补全；齐全 → 直接进合同信息
+        const goStep1 = () => {
+          if (!selectedOrder.value) {
+            ElementPlus.ElMessage.warning('请先选择关联订单');
+            return;
+          }
+          if (missingItems.value.length) {
+            openFixDialog('complete');
+            return;
+          }
+          createStep.value = 1;
+        };
+
+        const saveOrderComplete = (goNext = true) => {
+          if (!selectedOrder.value) return;
+          const o = selectedOrder.value;
+          // 0) 字段格式校验：命中即在字段下方红字提示并阻断保存
+          if (!validateFix()) {
+            ElementPlus.ElMessage.warning('客户档案有格式错误，请修正后再保存');
+            return;
+          }
+          // 1) 订单数据修正（检出差异即写回订单，无需修正原因、不保留修正记录）
+          const e = orderEdit.value;
+          const amountChanges = [];
+          if (e.pkg !== o.pkg) amountChanges.push('产品/规格：' + o.pkg + ' → ' + e.pkg);
+          if (e.serviceDays !== o.serviceDays) amountChanges.push('服务天数：' + o.serviceDays + ' → ' + e.serviceDays);
+          if ((e.discount || 100) !== (o.discount || 100)) amountChanges.push('折扣率：' + (o.discount || 100) + '% → ' + (e.discount || 100) + '%');
+          if ((e.pkgAmount || 0) !== (o.pkgAmount || 0)) amountChanges.push('套餐金额：' + (o.pkgAmount || 0) + ' → ' + e.pkgAmount);
+          if ((e.holidayAmount || 0) !== (o.holidayAmount || 0)) amountChanges.push('节日加收：' + (o.holidayAmount || 0) + ' → ' + e.holidayAmount);
+          let discountedAmount = Math.round((e.pkgAmount || 0) * (e.discount || 100) / 100);
+          if (amountChanges.length) {
+            if (!e.pkg || !e.serviceDays || !((e.pkgAmount || 0) + (e.holidayAmount || 0))) {
+              ElementPlus.ElMessage.warning('产品/规格、服务天数、金额均不能为空或 0');
+              return;
+            }
+            const oldAmount = o.amount;
+            o.pkg = e.pkg; o.serviceDays = e.serviceDays; o.discount = e.discount || 100;
+            // 套餐订购级别随规格同步（月嫂口径）
+            if (o.biz === '月嫂' && e.pkg.includes('· ')) o.pkgLevel = e.pkg.split('· ')[1].replace('级别', '');
+            o.pkgAmount = e.pkgAmount || 0; o.holidayAmount = e.holidayAmount || 0;
+            discountedAmount = Math.round((o.pkgAmount || 0) * (o.discount || 100) / 100);
+            o.discountedAmount = discountedAmount;
+            o.amount = discountedAmount + (o.holidayAmount || 0);
+            if (oldAmount !== o.amount) amountChanges.push('订单应收：' + oldAmount + ' → ' + o.amount);
+            // 费用构成按新订单金额重新预填，恢复自动联动
+            totalManual.value = false;
+            balanceManual.value = false;
+            const actualDeposit = (o.payments || []).filter(p => p.type === '定金').reduce((s, p) => s + (p.amount || 0), 0);
+            const dep = actualDeposit || Math.round(discountedAmount * 0.3);
+            createForm.value.pkgAmount = discountedAmount;
+            createForm.value.holidayFee = o.holidayAmount;
+            createForm.value.totalAmount = o.amount;
+            createForm.value.depositFee = dep;
+            createForm.value.balanceFee = Math.max(0, o.amount - dep);
+          }
+          // 服务地点与服务过程：与订单服务信息保持同一口径，合同页修正后写回订单
+          const svcChanges = [];
+          const newAddrSame = e.addrSame || '是';
+          if (newAddrSame === '否' && !e.address) {
+            ElementPlus.ElMessage.warning('服务地点方式为「单独填写」时，请填写服务地址');
+            return;
+          }
+          const newAddress = newAddrSame === '是' ? (createForm.value.homeAddr || o.homeAddr || '') : (e.address || '');
+          if (newAddrSame !== (o.addrSame || '是')) svcChanges.push('服务地点方式：' + (o.addrSame || '是') + ' → ' + newAddrSame);
+          if (newAddress && newAddress !== o.address) svcChanges.push('服务地址：' + (o.address || '—') + ' → ' + newAddress);
+          if ((e.stayHome || '') !== (o.stayHome || '')) svcChanges.push('是否住家：' + (o.stayHome || '—') + ' → ' + (e.stayHome || '—'));
+          if ((e.servicePeriod || '') !== (o.servicePeriod || '')) svcChanges.push('服务时段：' + (o.servicePeriod || '—') + ' → ' + (e.servicePeriod || '—'));
+          if ((e.servicePlace || '') !== (o.servicePlace || '')) svcChanges.push('服务场所：' + (o.servicePlace || '—') + ' → ' + (e.servicePlace || '—'));
+          if ((e.startDate || '') !== (o.startDate || '')) svcChanges.push('上户日期：' + (o.startDate || '—') + ' → ' + (e.startDate || '—'));
+          o.addrSame = newAddrSame;
+          o.address = newAddress || o.address || '';
+          o.stayHome = e.stayHome || '';
+          o.servicePeriod = e.servicePeriod || '';
+          o.servicePlace = e.servicePlace || '';
+          if (e.startDate) o.startDate = e.startDate;
+          createForm.value.addrSame = o.addrSame;
+          createForm.value.address = o.address;
+          // 补充约定写回订单（合同「其他补充约定」来源）
+          if ((e.suppContent || '') !== (o.suppContent || '')) { o.suppContent = e.suppContent || ''; svcChanges.push('补充约定已更新'); }
+          const changes = amountChanges.concat(svcChanges);
+          // 2) 补全/修正的字段写回订单
+          const filled = [];
+          const put = (formKey, orderKey, label) => {
+            const v = createForm.value[formKey];
+            if (v && v !== o[orderKey]) { o[orderKey] = v; filled.push(label); }
+          };
+          put('custName', 'customer', '客户姓名');
+          put('custPhone', 'customerPhone', '联系电话');
+          put('idNumber', 'idNumber', '证件号');
+          put('partyRel', 'partyRel', '客户身份');
+          put('homeAddr', 'homeAddr', '常住地址');
+          put('emergName', 'emergName', '紧急联系人姓名');
+          put('emergRel', 'emergRel', '紧急联系人关系');
+          put('emergPhone', 'emergPhone', '紧急联系人电话');
+          tplFields.value.forEach(f => {
+            put(f.key, f.key, f.label);
+          });
+          // 3) 护理人员选择写回订单（丙方来源：订单在排期表的锁档，证件号取护理人员档案）
+          if ((e.caregiver || '') !== (o.caregiverName || '')) {
+            o.caregiverName = e.caregiver || '';
+            const c = caregiverRoster.find(x => x.name === e.caregiver);
+            o.caregiverIdNo = c ? c.idNumber : '';
+            filled.push('护理人员（丙方）');
+          }
+          // 4) 关卡复校：仍缺则留在弹窗（仅保存也要求补齐必填，避免带着缺口进下一步）
+          if (missingItems.value.length) {
+            ElementPlus.ElMessage.warning('仍缺 ' + missingItems.value.length + ' 项：' + missingItems.value.map(m => m.label).join('、'));
+            return;
+          }
+          // 回写共享订单与客户档案（合同页不再只改本地订单视图）
+          SharedData.syncContractToShared(o.orderNo, {
+            customer: o.customer, customerPhone: o.customerPhone,
+            idType: createForm.value.idType, idNumber: o.idNumber,
+            partyRel: o.partyRel, homeAddr: o.homeAddr,
+            emergName: o.emergName, emergRel: o.emergRel, emergPhone: o.emergPhone,
+            dueDate: o.dueDate, twinType: o.twinType, twinOrder: o.twinOrder, twinA: o.twinA, twinB: o.twinB,
+            stayHome: o.stayHome, servicePeriod: o.servicePeriod, servicePlace: o.servicePlace, startDate: o.startDate,
+            babyName: o.babyName, babyBirth: o.babyBirth, babyGender: o.babyGender,
+            nightSleep: o.nightSleep, careFocus: o.careFocus, specialNeeds: o.specialNeeds,
+            elderlyName: o.elderlyName, elderlyGender: o.elderlyGender, elderlyAge: o.elderlyAge,
+            healthStatus: o.healthStatus, nursingNeeds: o.nursingNeeds, chronicDisease: o.chronicDisease, familySupport: o.familySupport,
+            suppContent: o.suppContent,
+            addrSame: o.addrSame, address: o.address,
+            pkg: o.pkg, serviceDays: o.serviceDays, discount: o.discount, pkgAmount: o.pkgAmount, holidayAmount: o.holidayAmount, amount: o.amount
+          });
+          if (changes.length) ElementPlus.ElMessage.success('已写回订单 ' + o.orderNo + '，费用构成按新订单金额刷新');
+          else if (filled.length) ElementPlus.ElMessage.success('订单信息已补全并写回订单 ' + o.orderNo);
+          else ElementPlus.ElMessage.success('已写回订单 ' + o.orderNo);
+          if (goNext) createStep.value = 1;
+          else fixVisible.value = false;
+        };
+
+        // 合同模板选项（按业务类型分组；与模板库字段字典一致，覆盖字段清单全部手填占位符；服务地址为客户信息固定字段，不在模板字段内）
+        const tplOptions = ref([
+          { code: 'TPL-YUESAO-001', name: '月嫂服务三方合同', biz: '月嫂', fields: [
+            { key: 'dueDate', label: '预产期', type: 'date', required: true, placeholder: '月嫂按预产期档期筛选' },
+            { key: 'twinType', label: '胎型', type: 'select', required: true, placeholder: '本次生育胎数：单胎/双胎/三胎/多胎', options: ['单胎', '双胎', '三胎', '多胎'] },
+            { key: 'twinOrder', label: '胎次', type: 'select', required: true, placeholder: '第几次生育：一胎/二胎/三胎', options: ['一胎', '二胎', '三胎'] },
+            { key: 'twinA', label: '双胎A+B套餐·A级别', type: 'select', required: false, placeholder: '双胎选 A+B 套餐时填', options: ['Y3', 'Y4', 'S5', 'S6', 'S7'] },
+            { key: 'twinB', label: '双胎A+B套餐·B级别', type: 'select', required: false, placeholder: '双胎选 A+B 套餐时填', options: ['Y3', 'Y4', 'S5', 'S6', 'S7'] }
+          ]},
+          { code: 'TPL-YUYING-001', name: '育婴师服务三方合同', biz: '育婴师', fields: [
+            { key: 'babyName', label: '宝宝姓名', type: 'text', required: false, placeholder: '上户后补填' },
+            { key: 'babyBirth', label: '宝宝生日', type: 'date', required: false, placeholder: '用于计算月龄' },
+            { key: 'babyGender', label: '宝宝性别', type: 'select', required: false, options: ['男', '女'] },
+            { key: 'stayHome', label: '是否住家', type: 'select', required: true, options: ['是', '否'] },
+            { key: 'servicePeriod', label: '服务时段', type: 'select', required: true, options: ['白班', '住家', '钟点', '夜间陪护'] },
+            { key: 'nightSleep', label: '夜间带睡', type: 'select', required: false, options: ['是', '否'] },
+            { key: 'careFocus', label: '照护重点', type: 'multiselect', required: false, options: ['喂养护理', '辅食制作', '早教引导', '睡眠规律', '大运动', '精细动作', '语言启蒙'] },
+            { key: 'specialNeeds', label: '特殊需求', type: 'multiselect', required: false, options: ['早产儿', '低体重儿', '过敏体质', '病患儿', '双胞胎'] }
+          ]},
+          { code: 'TPL-YANGLAO-001', name: '养老服务三方合同', biz: '养老', fields: [
+            { key: 'elderlyName', label: '被照护人姓名', type: 'text', required: false, placeholder: '选填' },
+            { key: 'elderlyGender', label: '被照护人性别', type: 'select', required: false, options: ['男', '女'] },
+            { key: 'elderlyAge', label: '被照护人年龄', type: 'number', required: false, placeholder: '岁' },
+            { key: 'healthStatus', label: '身体状况', type: 'select', required: true, options: ['自理', '半失能', '失能', '认知症'] },
+            { key: 'stayHome', label: '是否住家', type: 'select', required: true, options: ['是', '否'] },
+            { key: 'servicePlace', label: '服务场所', type: 'select', required: false, options: ['居家', '养老院', '医院'] },
+            { key: 'servicePeriod', label: '服务时段', type: 'select', required: true, options: ['白班', '住家', '钟点', '夜间陪护'] },
+            { key: 'nursingNeeds', label: '特殊护理需求', type: 'multiselect', required: false, options: ['鼻饲', '导尿', '翻身拍背', '血糖血压监测', '康复训练', '临终关怀'] },
+            { key: 'chronicDisease', label: '慢病情况', type: 'multiselect', required: false, options: ['高血压', '糖尿病', '心脑血管疾病', '阿尔茨海默病'] }
+          ]}
+        ]);
+
+        // 当前模板的动态字段
+        const tplFields = ref([]);
+
+        // 根据订单业务类型筛选模板
+        const filteredTplOptions = computed(() => {
+          if (!selectedOrder.value?.biz) return [];
+          return tplOptions.value.filter(t => t.biz === selectedOrder.value.biz);
+        });
+
+        // 订单业务信息预填模板字段（按合同模板的字段字典自动映射）
+        const prefillTplFromOrder = () => {
+          if (!selectedOrder.value) return;
+          tplFields.value.forEach(f => {
+            const k = f.key;
+            const v = selectedOrder.value[k];
+            if (v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)) {
+              createForm.value[k] = v;
+            }
+          });
+        };
+
+        // 费用构成：手填（pkgAmount/holidayFee/totalAmount/depositFee/balanceFee 在 createForm 中）
+
+        // 人民币大写（合同输出用，整数元）
+        const rmbUpper = (n) => {
+          if (n === undefined || n === null || isNaN(n)) return '—';
+          if (n === 0) return '零元整';
+          const digits = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
+          const unit1 = ['', '拾', '佰', '仟'];
+          const unit2 = ['', '万', '亿'];
+          const s = String(Math.floor(n));
+          const len = s.length;
+          let result = '';
+          let zeroPending = false;
+          for (let i = 0; i < len; i++) {
+            const pos = len - 1 - i;
+            const d = +s[i];
+            const q = Math.floor(pos / 4);
+            const r = pos % 4;
+            if (d !== 0) {
+              if (zeroPending) { result += '零'; zeroPending = false; }
+              result += digits[d] + unit1[r];
+            } else {
+              zeroPending = true;
+            }
+            if (r === 0 && q > 0) { result += unit2[q]; zeroPending = false; }
+          }
+          result = result.replace(/零+/g, '零').replace(/零(万|亿)/g, '$1').replace(/亿万/g, '亿');
+          return result.replace(/零$/, '') + '元整';
+        };
+
+        // 格式化日期
+        const formatDate = (date) => {
+          if (!date) return '';
+          return new Date(date).toLocaleDateString();
+        };
+
+        // 合同标题自动生成：模板名 · 客户姓名（不让手填）
+        const autoTitle = computed(() => {
+          if (!createForm.value.tplCode || !createForm.value.custName) return '—（选择订单并填写客户姓名后自动生成）';
+          return getTplName(createForm.value.tplCode) + ' · ' + createForm.value.custName;
+        });
+
+        // 实际服务地址：直接取订单服务地址（selectOrder / 修正弹窗写回）
+        const serviceAddress = computed(() => createForm.value.address || createForm.value.homeAddr || '—');
+
+        // 证件号脱敏展示
+        const maskId = (id) => {
+          if (!id) return '—';
+          if (id.length <= 8) return id;
+          return id.slice(0, 4) + '****' + id.slice(-4);
+        };
+        const tplFieldDisplay = (v) => {
+          if (Array.isArray(v)) return v.length ? v.join('、') : '—';
+          return v || '—';
+        };
+
+        // ===== 合同正文快照 =====
+        // 发起/存草稿时把签约那一刻的填写内容固化为 content 快照（合同 = 签约快照，签约后改动走订单变更、不回改合同）；
+        // 历史/种子合同无快照时，contentOf 回落到按订单实时派生，并在界面标注「非签约快照」。
+        const fieldsOfBiz = (biz) => {
+          const tpl = tplOptions.value.find(t => t.biz === biz);
+          return tpl ? tpl.fields : [];
+        };
+        // 从订单实时派生正文（无快照的合同用；标注 derived）
+        const deriveContentFromOrder = (row) => {
+          const o = orderList.value.find(x => x.orderNo === row.orderNo) || {};
+          const discounted = (o.discountedAmount !== undefined && o.discountedAmount !== null)
+            ? o.discountedAmount : Math.round((o.pkgAmount || 0) * (o.discount || 100) / 100);
+          const total = o.amount || 0;
+          const dep = o.depositAmount || Math.round(discounted * 0.3);
+          const lock = (o.locks || []).find(l => l.staffName === o.caregiverName) || ((o.locks || []).length === 1 ? o.locks[0] : null);
+          const lockText = lock ? ' · 档期 ' + lock.period + '（' + (lock.status === 'locked' ? '锁档' : '定档') + '）' : '';
+          return {
+            derived: true,
+            tplName: row.tpl || getTemplateByBiz(row.biz),
+            party: {
+              custName: o.customer || getCustomerName(row), partyRel: o.partyRel, custPhone: row.customerPhone || o.customerPhone,
+              idType: o.idType || '身份证', idNumber: o.idNumber, homeAddr: o.homeAddr,
+              emergName: o.emergName, emergRel: o.emergRel, emergPhone: o.emergPhone,
+              entity: getEntityName(row) || o.entity, caregiverName: o.caregiverName, caregiverIdNo: o.caregiverIdNo, caregiverLockText: lockText
+            },
+            service: {
+              biz: row.biz, pkg: o.pkg, serviceDays: o.serviceDays, pkgLevel: o.pkgLevel,
+              stayHome: o.stayHome, servicePeriod: o.servicePeriod, servicePlace: o.servicePlace,
+              startDate: o.startDate, period: o.period,
+              serviceAddress: o.address || o.homeAddr || '—', suppContent: o.suppContent
+            },
+            fee: {
+              pkgAmount: discounted, holidayFee: o.holidayAmount || 0, totalAmount: total,
+              depositFee: dep, balanceFee: Math.max(0, total - dep),
+              discount: o.discount || 100, discountedAmount: discounted, depositAmount: o.depositAmount || 0
+            },
+            fields: fieldsOfBiz(row.biz).map(f => ({ label: f.label, value: tplFieldDisplay(o[f.key]), full: f.type === 'textarea' })),
+            sign: { signMode: signModeOf(row), signedAtInput: row.signedAt || '', offlineFileCount: 0 }
+          };
+        };
+        // 发起/存草稿那一刻的真实快照（读 createForm + selectedOrder + tplFields）
+        const buildSnapshot = (offline) => {
+          const o = selectedOrder.value || {};
+          const discounted = (createForm.value.pkgAmount || 0);
+          return {
+            derived: false,
+            tplName: createForm.value.tplCode ? getTplName(createForm.value.tplCode) : getTemplateByBiz(o.biz),
+            party: {
+              custName: createForm.value.custName, partyRel: createForm.value.partyRel, custPhone: createForm.value.custPhone,
+              idType: createForm.value.idType, idNumber: createForm.value.idNumber, homeAddr: createForm.value.homeAddr,
+              emergName: createForm.value.emergName, emergRel: createForm.value.emergRel, emergPhone: createForm.value.emergPhone,
+              entity: o.entity, caregiverName: contractCaregiver.value, caregiverIdNo: contractCaregiverIdNo.value, caregiverLockText: caregiverLockText.value
+            },
+            service: {
+              biz: o.biz, pkg: o.pkg, serviceDays: o.serviceDays, pkgLevel: o.pkgLevel,
+              stayHome: o.stayHome, servicePeriod: o.servicePeriod, servicePlace: o.servicePlace,
+              startDate: o.startDate, period: o.period,
+              serviceAddress: serviceAddress.value, suppContent: o.suppContent
+            },
+            fee: {
+              pkgAmount: createForm.value.pkgAmount || 0, holidayFee: createForm.value.holidayFee || 0,
+              totalAmount: createForm.value.totalAmount || 0, depositFee: createForm.value.depositFee || 0, balanceFee: createForm.value.balanceFee || 0,
+              discount: o.discount || 100, discountedAmount: discounted, depositAmount: o.depositAmount || 0
+            },
+            fields: tplFields.value.map(f => ({ label: f.label, value: tplFieldDisplay(createForm.value[f.key]), full: f.type === 'textarea' })),
+            sign: { signMode: offline ? '线下签署' : '线上签署', signedAtInput: createForm.value.signedAtInput || '', offlineFileCount: offline ? offlineFiles.value.length : 0 }
+          };
+        };
+        // 详情/预览统一取正文：优先快照，无快照回落派生
+        const contentOf = (row) => {
+          if (!row || !row.orderNo) return null;
+          if (row.content) return row.content;
+          return deriveContentFromOrder(row);
+        };
+        const curContent = computed(() => contentOf(cur.value));
+        // 发起确认页的实时正文预览：随模板/签署方式/修正即时更新，发起时即固化为 content 快照
+        const previewContent = computed(() => (selectedOrder.value ? buildSnapshot(createForm.value.offline === '是') : null));
+
+        // 校验后进入确认页；通过返回 true（订单信息已由补全弹窗保证，这里校验合同本身）
+        const validateStep1 = () => {
+          if (!selectedOrder.value) {
+            ElementPlus.ElMessage.warning('请先选择关联订单');
+            return false;
+          }
+          if (!createForm.value.tplCode) {
+            ElementPlus.ElMessage.warning('该业务类型暂无可用合同模板，请先在合同模板库维护');
+            return false;
+          }
+          if (createForm.value.offline === '否' && !createForm.value.idNumber) {
+            ElementPlus.ElMessage.warning('客户证件号为空（电子签需通过E签宝实名认证），请点「修正客户信息」补全');
+            return false;
+          }
+          const missingTpl = tplFields.value.filter(f => f.required && !createForm.value[f.key]).map(f => f.label);
+          if (missingTpl.length) {
+            ElementPlus.ElMessage.warning('模板必填字段缺失：' + missingTpl.join('、') + '，请点「核对与修正」中的修正入口补全');
+            return false;
+          }
+          if (createForm.value.totalAmount === undefined || createForm.value.totalAmount === null) {
+            ElementPlus.ElMessage.warning('请填写应收总金额');
+            return false;
+          }
+          if ((createForm.value.pkgAmount || 0) + (createForm.value.holidayFee || 0) !== createForm.value.totalAmount) {
+            ElementPlus.ElMessage.warning('应收总金额应等于套餐金额 + 节日加收（如确需手工总额，请同步修正分项）');
+            return false;
+          }
+          if ((createForm.value.depositFee || 0) + (createForm.value.balanceFee || 0) !== createForm.value.totalAmount) {
+            ElementPlus.ElMessage.warning('定金 + 尾款应等于应收总金额');
+            return false;
+          }
+          if (totalDiff.value !== 0) {
+            ElementPlus.ElMessage.warning('合同应收总额与订单应收差 ' + (totalDiff.value > 0 ? '+' : '') + '¥' + totalDiff.value.toLocaleString() + '，如订单金额有误请点「修正金额/产品」调整');
+            return false;
+          }
+          if (!createForm.value.address && !createForm.value.homeAddr) {
+            ElementPlus.ElMessage.warning('订单服务地址为空：请点「修正服务地点」补全');
+            return false;
+          }
+          if (createForm.value.offline === '是') {
+            if (!createForm.value.signedAtInput) {
+              ElementPlus.ElMessage.warning('线下补录请填写合同签署时间');
+              return false;
+            }
+            if (!offlineFiles.value.length) {
+              ElementPlus.ElMessage.warning('线下补录请上传已签合同文件（至少 1 个）');
+              return false;
+            }
+          }
+          return true;
+        };
+
+        // 模拟意向订单数据（与订单管理一致）
+        // 可发起合同的订单（与订单管理 / 客户档案 / 护理人员档案同一套数据）
+        // locks：排期表基于该订单的锁档记录（锁档在前、签署成功转定档；同一订单可同时锁档多名护理人员）
+        // 档期与订单详情/排期表共用一份种子：合同页的丙方候选与锁档提示以这里为准
+        const orderScheduleDC = new ScheduleDataCenter();
+        initScheduleSampleData(orderScheduleDC);
+        const mergeDcLocks = (list) => {
+          list.forEach(o => {
+            const dcLocks = orderScheduleDC.getOrderSchedules(o.orderNo)
+              .filter(s => ['locked', 'booked', 'serving'].includes(s.status))
+              .map(s => ({
+                staffId: s.staffId, staffName: s.staffName, period: s.period,
+                days: s.days || o.serviceDays, status: s.status === 'serving' ? 'booked' : s.status
+              }));
+            if (dcLocks.length) o.locks = dcLocks;
+          });
+          return list;
+        };
+        const orderList = ref(mergeDcLocks(SharedData.contractOrders()));
+        const refreshOrderList = () => { orderList.value = mergeDcLocks(SharedData.contractOrders()); };
+
+        // 历史/种子合同没有正文快照：首次加载按其订单（种子订单即签约时状态）冻结一份快照并持久化，
+        // 之后订单变更不再回改合同；订单缺失的合同不冻结，详情里回落实时派生并标注「非签约快照」。
+        const backfillContractContent = () => {
+          let changed = false;
+          tableData.value.forEach(row => {
+            if (row.content) return;
+            const o = orderList.value.find(x => x.orderNo === row.orderNo);
+            if (!o) return;
+            const snap = deriveContentFromOrder(row);
+            snap.derived = false;
+            row.content = snap;
+            SharedData.upsertContract(row);
+            changed = true;
+          });
+          return changed;
+        };
+        backfillContractContent();
+
+        // 订单下拉选项：仅"已有完成/签署中合同"置灰；未收定金仍可选择（可存草稿），但发起签署另有前置校验
+        const orderOptions = computed(() => orderList.value.map(o => {
+          const active = tableData.value.find(c => c.orderNo === o.orderNo && (c.status === '完成' || c.status === '签署中'));
+          const draft = tableData.value.find(c => c.orderNo === o.orderNo && c.status === '草稿');
+          return { ...o, blocked: !!active, noDeposit: !o.depositNo, contractLabel: active ? '有' + active.status + '合同' : (draft ? '有草稿' : '') };
+        }));
+
+        const openCreateDialog = () => {
+          createVisible.value = true;
+          createStep.value = 0;
+          selectedOrder.value = null;
+          newContractCode.value = '';
+          tplFields.value = [];
+          offlineFiles.value = [];
+          totalManual.value = false;
+          balanceManual.value = false;
+          fixVisible.value = false;
+          createForm.value = {
+            orderId: '', tplCode: '',
+            custName: '', custPhone: '', idType: '身份证', idNumber: '',
+            addrSame: '是', address: '', discount: 100,
+            pkgAmount: undefined, holidayFee: 0, totalAmount: undefined, depositFee: undefined, balanceFee: undefined,
+            offline: '否', signedAtInput: '',
+            partyRel: '', homeAddr: '', emergName: '', emergRel: '', emergPhone: ''
+          };
+        };
+
+        const selectOrder = (id) => {
+          const order = orderList.value.find(o => o.id === id);
+          if (!order) return;
+          // 一个订单同时只能有一个有效合同（状态=完成）；后续调整走订单变更，不重签合同
+          const active = tableData.value.find(c => c.orderNo === order.orderNo && (c.status === '完成' || c.status === '签署中'));
+          if (active) {
+            ElementPlus.ElMessage.warning('该订单已有' + active.status + '合同 ' + active.code + '，不可选择，后续调整请走订单变更；' + (active.status === '签署中' ? '合同若有误，撤销后重新发起' : '合同若有误，取消后重新发起'));
+            createForm.value.orderId = '';
+            selectedOrder.value = null;
+            return;
+          }
+          // 未收定金不再拦截选单：允许先做草稿合同给客户看，发起签署时才校验定金
+          if (!order.depositNo) {
+            ElementPlus.ElMessage.info('该订单尚无定金收款记录：可先「存草稿」把合同给客户看，客户确认后完成定金收款再发起签署');
+          }
+          selectedOrder.value = order;
+          totalManual.value = false;
+          balanceManual.value = false;
+          // 客户信息从订单带出（只读；修正走「补全订单信息」弹窗并写回订单）
+          createForm.value.custName = order.customer;
+          createForm.value.custPhone = order.customerPhone;
+          createForm.value.idType = order.idType || '身份证';
+          createForm.value.idNumber = order.idNumber || '';
+          // 档案字段从订单带出（在补全弹窗中修正，保存即写回订单）
+          createForm.value.partyRel = order.partyRel || '';
+          createForm.value.homeAddr = order.homeAddr || '';
+          createForm.value.emergName = order.emergName || '';
+          createForm.value.emergRel = order.emergRel || '';
+          createForm.value.emergPhone = order.emergPhone || '';
+          // 自动选择该业务类型的第一个模板
+          const tpl = tplOptions.value.find(t => t.biz === order.biz);
+          if (tpl) {
+            createForm.value.tplCode = tpl.code;
+            tplFields.value = tpl.fields;
+          }
+          // 订单带出：服务地址以订单服务信息为准（合同只读）+ 业务字段预填
+          createForm.value.addrSame = order.addrSame || '是';
+          createForm.value.address = order.address || order.homeAddr || '';
+          prefillTplFromOrder();
+          // 费用预填：套餐按订单折扣折后带出，定金取订单已收定金（无定金时才按 30% 估算）
+          const discount = order.discount || 100;
+          const discounted = (order.discountedAmount !== undefined && order.discountedAmount !== null)
+            ? order.discountedAmount
+            : Math.round((order.pkgAmount || 0) * discount / 100);
+          createForm.value.discount = discount;
+          createForm.value.pkgAmount = discounted;
+          createForm.value.holidayFee = order.holidayAmount || 0;
+          createForm.value.totalAmount = order.amount || 0;
+          const dep = order.depositAmount || Math.round(discounted * 0.3);
+          createForm.value.depositFee = dep;
+          createForm.value.balanceFee = Math.max(0, (order.amount || 0) - dep);
+        };
+
+        // 支持 ?orderNo= / #orderNo=：从订单详情「发起合同」过来，自动带出订单并打开创建弹窗
+        (function checkOpenOrderContract() {
+          const target = new URLSearchParams(window.location.search).get('orderNo')
+            || new URLSearchParams(window.location.hash.replace(/^#/, '')).get('orderNo');
+          if (!target) return;
+          const existing = tableData.value.find(c => c.orderNo === target && ['草稿', '签署中', '完成'].includes(c.status));
+          if (existing) { viewDetail(existing); return; }
+          const order = orderList.value.find(o => o.orderNo === target);
+          if (!order) { ElementPlus.ElMessage.warning('未找到订单 ' + target); return; }
+          openCreateDialog();
+          selectOrder(order.id);
+        })();
+
+        // 模板切换
+        const onTplChange = (code) => {
+          const tpl = tplOptions.value.find(t => t.code === code);
+          if (tpl) {
+            // 清空上一套模板的动态字段，再按订单业务信息重新预填
+            tplFields.value.forEach(f => { delete createForm.value[f.key]; });
+            tplFields.value = tpl.fields;
+            prefillTplFromOrder();
+          }
+        };
+
+        const getTemplateByBiz = (biz) => {
+          const map = { '月嫂': '月嫂服务三方合同', '育婴师': '育婴师服务三方合同', '养老': '养老服务三方合同' };
+          return map[biz] || '三方服务合同';
+        };
+
+        // 获取模板名称
+        const getTplName = (code) => {
+          const tpl = tplOptions.value.find(t => t.code === code);
+          return tpl ? tpl.name : code;
+        };
+
+        // 存草稿：同一订单已有草稿时更新该草稿，不重复新建
+        const saveDraft = () => {
+          if (!selectedOrder.value) {
+            ElementPlus.ElMessage.warning('请先选择订单');
+            return;
+          }
+          if (tableData.value.some(c => c.orderNo === selectedOrder.value.orderNo && (c.status === '完成' || c.status === '签署中'))) {
+            ElementPlus.ElMessage.warning('该订单已有有效合同（完成或签署中），不能重复发起合同');
+            return;
+          }
+          const now = new Date();
+          const amountVal = createForm.value.totalAmount ?? 0;
+          const tplName = createForm.value.tplCode ? getTplName(createForm.value.tplCode) : getTemplateByBiz(selectedOrder.value.biz);
+
+          const draft = tableData.value.find(c => c.orderNo === selectedOrder.value.orderNo && c.status === '草稿');
+          if (draft) {
+            draft.amount = amountVal;
+            draft.tpl = tplName;
+            draft.signMode = createForm.value.offline === '是' ? '线下签署' : '线上签署';
+            draft.content = buildSnapshot(createForm.value.offline === '是');
+            draft.customerPhone = createForm.value.custPhone || selectedOrder.value.customerPhone;
+            draft.signers = [
+              { name: createForm.value.custName || selectedOrder.value.customer, type: '客户', read: false },
+              { name: selectedOrder.value.entity, type: '主体', read: false }
+            ];
+            draft.signRecords.push({ action: '草稿更新', time: now.toLocaleString(), operator: '销售-王**', note: '编辑草稿内容' });
+            SharedData.upsertContract(draft);
+            createVisible.value = false;
+            ElementPlus.ElMessage.success('草稿已更新，合同编号：' + draft.code);
+            return;
+          }
+
+          const dateStr = now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
+          const seq = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+          const code = 'HT' + dateStr + seq;
+
+          const draftRow = {
+            id: Date.now(),
+            code: code,
+            creator: '销售-王**',
+            orderNo: selectedOrder.value.orderNo,
+            orderStatus: selectedOrder.value.orderStatus || '意向订单',
+            biz: selectedOrder.value.biz,
+            amount: amountVal,
+            customerPhone: createForm.value.custPhone || selectedOrder.value.customerPhone,
+            createdAt: now.toLocaleString(),
+            signers: [
+              { name: createForm.value.custName || selectedOrder.value.customer, type: '客户', read: false },
+              { name: selectedOrder.value.entity, type: '主体', read: false }
+            ],
+            tpl: tplName,
+            signMode: createForm.value.offline === '是' ? '线下签署' : '线上签署',
+            content: buildSnapshot(createForm.value.offline === '是'),
+            status: '草稿',
+            signedAt: '',
+            evidenceNo: '',
+            signRecords: [
+              { action: '合同生成', time: now.toLocaleString(), operator: '销售-王**', note: '手动创建草稿' }
+            ]
+          };
+          tableData.value.unshift(draftRow);
+          SharedData.upsertContract(draftRow);
+
+          createVisible.value = false;
+          ElementPlus.ElMessage.success('草稿已保存，合同编号：' + code);
+        };
+
+        // 签署成功联动：订单锁档 → 定档，订单状态 意向订单 → 已签署未服务
+        // （同一订单可锁档多名护理人员，选定丙方的档期翻定档，其余未中选锁档签约即释放删除）
+        const onContractSigned = (row, silent) => {
+          const res = SharedData.signContractEffects(row.orderNo, row.code);
+          // 本页档期种子同步翻定档（订单详情/排期页各自维护会话级种子）
+          const dcLocked = orderScheduleDC.getOrderSchedules(row.orderNo).filter(s => s.status === 'locked');
+          const cgName = ((row.signers || []).find(s => s.type === '护理人员') || {}).name;
+          const target = dcLocked.find(s => s.staffName === cgName) || (dcLocked.length === 1 ? dcLocked[0] : null);
+          if (target) {
+            try {
+              const booked = orderScheduleDC.bookSchedule(target.id, { orderId: row.orderNo, orderNo: row.orderNo }, '合同签署');
+              SharedData.upsertOrderSchedule(row.orderNo, { ...booked, isActive: true });
+              if (!res.flipped) res.flipped = target.staffName;
+            } catch (e) {}
+            // 其余未中选锁档：签约选定丙方后即释放（删除档期段，释放原因=签约释放）
+            const releasedDc = dcLocked.filter(s => s.id !== target.id).map(s => s.staffName);
+            dcLocked.filter(s => s.id !== target.id).forEach(s => {
+              try { orderScheduleDC.releaseSchedule(s.id, 'contract_signed', '系统', '合同签署选定丙方 ' + (cgName || target.staffName) + '，其余锁档释放'); } catch (e) {}
+            });
+            releasedDc.forEach(n => { if (n && res.released.indexOf(n) < 0) res.released.push(n); });
+          }
+          row.orderStatus = res.orderStatus;
+          refreshOrderList();
+          if (!silent) {
+            const rel = (res.released && res.released.length) ? '；其余 ' + res.released.length + ' 名锁档（' + res.released.join('、') + '）已释放' : '';
+            ElementPlus.ElMessage.success('签署完成：合同 ' + row.code + ' 转「完成」' + (res.flipped ? '；' + res.flipped + ' 的档期锁档转定档' : '') + rel + '；订单 ' + row.orderNo + ' 状态转「' + (res.orderStatus || '已签署未服务') + '」');
+          }
+          return res;
+        };
+
+        // 原型演示：模拟 E签宝 三方签署完成回调（正式系统中由签署状态轮询/回调驱动）
+        const simulateSigned = (row) => {
+          const now = new Date();
+          row.status = '完成';
+          row.signedAt = now.toLocaleString();
+          row.customerSignedAt = now.toLocaleString();
+          row.evidenceNo = 'EV' + row.code.slice(2);
+          (row.signers || []).forEach(s => { s.read = true; });
+          if (!row.signRecords) row.signRecords = [];
+          row.signRecords.push({ action: '签署完成', time: now.toLocaleString(), operator: 'E签宝', note: '三方签署完成回调（原型演示）' });
+          SharedData.upsertContract(row);
+          onContractSigned(row);
+        };
+
+        const confirmCreate = () => {
+          // 防呆：上一步修改后可能带着旧校验进入，这里再走一遍完整校验
+          if (!validateStep1()) return;
+          // 发起签署前置：订单须已有定金收款记录（未收定金只能存草稿给客户看合同）
+          if (!selectedOrder.value.depositNo) {
+            ElementPlus.ElMessage.warning('订单 ' + selectedOrder.value.orderNo + ' 尚无定金收款记录，不可发起签署；请先「存草稿」把合同给客户看，客户付款后在收款登记完成定金收款再发起');
+            return;
+          }
+
+          const now = new Date();
+          const dateStr = now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
+          const seq = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+          newContractCode.value = 'HT' + dateStr + seq;
+
+          const offline = createForm.value.offline === '是';
+
+          // 同订单的历史草稿随正式发起一并移除，保持一单一份有效合同
+          tableData.value
+            .filter(c => c.orderNo === selectedOrder.value.orderNo && c.status === '草稿')
+            .forEach(c => SharedData.removeContract(c.code));
+          tableData.value = tableData.value.filter(c => !(c.orderNo === selectedOrder.value.orderNo && c.status === '草稿'));
+
+          const newRow = {
+            id: Date.now(),
+            code: newContractCode.value,
+            creator: '销售-王**',
+            orderNo: selectedOrder.value.orderNo,
+            orderStatus: selectedOrder.value.orderStatus || '意向订单',
+            biz: selectedOrder.value.biz,
+            amount: createForm.value.totalAmount,
+            customerPhone: createForm.value.custPhone || selectedOrder.value.customerPhone,
+            createdAt: now.toLocaleString(),
+            signers: (function () {
+              const list = [
+                { name: createForm.value.custName, type: '客户', read: offline },
+                { name: selectedOrder.value.entity, type: '主体', read: offline }
+              ];
+              // 三方合同丙方：订单锁档带出的护理人员随客户、主体一并签署
+              if (contractCaregiver.value) list.push({ name: contractCaregiver.value, type: '护理人员', read: offline });
+              return list;
+            })(),
+            tpl: createForm.value.tplCode ? getTplName(createForm.value.tplCode) : getTemplateByBiz(selectedOrder.value.biz),
+            signMode: offline ? '线下签署' : '线上签署',
+            content: buildSnapshot(offline),
+            status: offline ? '完成' : '签署中',
+            signedAt: offline ? (createForm.value.signedAtInput || now.toLocaleString()) : '',
+            customerSignedAt: offline ? (createForm.value.signedAtInput || now.toLocaleString()) : '',
+            evidenceNo: offline ? 'EV' + newContractCode.value.slice(2) : '',
+            signRecords: offline
+              ? [
+                  { action: '合同生成', time: now.toLocaleString(), operator: '销售-王**', note: '手动发起合同' },
+                  { action: '线下已签订 · 补录', time: now.toLocaleString(), operator: '销售-王**', note: '签署时间 ' + (createForm.value.signedAtInput || now.toLocaleString()) + '，附件 ' + offlineFiles.value.length + ' 个' }
+                ]
+              : [
+                  { action: '合同生成', time: now.toLocaleString(), operator: '销售-王**', note: '手动发起合同' },
+                  { action: '发起签署', time: now.toLocaleString(), operator: '系统', note: '签署链接已发送' }
+                ]
+          };
+          tableData.value.unshift(newRow);
+          SharedData.upsertContract(newRow);
+
+          // 订单/档案信息已在补全弹窗保存时写回订单，这里不再回填
+          createVisible.value = false;
+          if (offline) {
+            // 线下补录即签署完成：同步触发锁档转定档 + 订单状态流转
+            const res = onContractSigned(newRow, true);
+            ElementPlus.ElMessage.success('合同 ' + newContractCode.value + ' 已线下补录，状态：完成；订单 ' + newRow.orderNo + ' 转「' + (res.orderStatus || '已签署未服务') + '」' + (res.flipped ? '；' + res.flipped + ' 的档期锁档转定档' : ''));
+          } else {
+            ElementPlus.ElMessage.success('合同 ' + newContractCode.value + ' 已发起，客户将收到签署链接；签署完成后订单锁档自动转定档');
+          }
+        };
+
+        return {
+          statusOptions, tableData,
+          keyword, statusFilter, entityFilter, dateRange, currentPage, pageSize,
+          entityOptions, filteredData, pagedData, statusTag, bizTag, paymentTypeTag,
+          getCustomerName, getEntityName, caregiverOf, customerSignAt, signModeOf, signModeTag,
+          detailVisible, detailTab, cur, curOrder, curPayments, curRefunds, curOrderStatus, curContent, previewContent, viewDetail, downloadContract, previewContract, goOrder,
+          startSign, editVisible, newSigner, addedSigners, caregiverSigners, appendCaregiverOptions, editContract, addSigner, confirmEdit, deleteContract,
+          urgeSign, revokeContract, voidContract, canVoid, reinitContract, signSeq,
+          createVisible, createStep, selectedOrder, newContractCode, createForm, orderList, orderOptions, tplOptions, filteredTplOptions, tplFields, formatDate,
+          offlineFiles, totalManual, balanceManual, totalDiff,
+          missingItems, fixVisible, fixMode, orderEdit, editPkgOptions, editAmount, recalcEditPkgAmount, caregiverOptions, caregiverLock, caregiverLockText, contractCaregiver, contractCaregiverIdNo, caregiverIdMissing, openFixDialog, saveOrderComplete, goStep1,
+          missingOfGroup, fixErrors, stayHomeOptions, servicePeriodOptions, servicePlaceOptions,
+          simulateSigned, onContractSigned,
+          autoTitle, serviceAddress, maskId, tplFieldDisplay, validateStep1,
+          rmbUpper,
+          openCreateDialog, selectOrder, onTplChange, getTemplateByBiz, getTplName, saveDraft, confirmCreate
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

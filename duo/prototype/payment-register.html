@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>收款登记</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：收款登记 */
+    .amount-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .muted { color: var(--pg-text-secondary); }
+    .sub { font-size: 12px; color: var(--pg-warning); margin-top: 2px; }
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .filter-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
+    .filter-grid .el-input, .filter-grid .el-select, .filter-grid .el-date-editor { width: 100%; }
+    .filter-actions { display: flex; gap: 8px; margin-bottom: 16px; }
+    .expand-row { background: #f5f7fa; padding: 16px; }
+    .expand-row .er-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; font-size: 13px; }
+    .expand-row .er-item { display: flex; }
+    .expand-row .er-label { color: var(--pg-text-secondary); width: 90px; }
+    .expand-row .er-value { color: var(--pg-text); flex: 1; }
+    .voucher-box { margin-top: 12px; padding: 12px; background: #fff; border: 1px solid var(--pg-border); border-radius: 8px; }
+    .voucher-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('payment-register', {
+      title: '收款管理',
+      breadcrumb: '<a href="payment-register.html">收款管理</a> / 收款管理'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">收款管理
+                <span class="head-hint">线上收款自动入账并参与分账；线下收款由销售顾问录入，财务审核后完成对账</span>
+              </span>
+              <div>
+                <el-button v-if="activeTab === 'offline'" type="primary" size="small" @click="openRegister">
+                  <el-icon><Plus /></el-icon> 登记线下收款
+                </el-button>
+              </div>
+            </div>
+            <div class="card-body">
+
+              <el-tabs v-model="activeTab">
+                <!-- 线上收款 -->
+                <el-tab-pane label="线上收款" name="online">
+                  <div class="filter-grid">
+                    <el-input v-model="onlineFilter.payNo" placeholder="支付记录单号" clearable></el-input>
+                    <el-input v-model="onlineFilter.orderNo" placeholder="统一订单号" clearable></el-input>
+                    <el-input v-model="onlineFilter.contractNo" placeholder="合同编号" clearable></el-input>
+                    <el-input v-model="onlineFilter.customer" placeholder="客户姓名" clearable></el-input>
+                    <el-input v-model="onlineFilter.transNo" placeholder="交易单号" clearable></el-input>
+                    <el-input v-model="onlineFilter.sales" placeholder="销售顾问" clearable></el-input>
+                    <el-input v-model="onlineFilter.dept" placeholder="销售部门" clearable></el-input>
+                    <el-input v-model="onlineFilter.receiver" placeholder="收款人" clearable></el-input>
+                    <el-input v-model="onlineFilter.receiverDept" placeholder="收款人部门" clearable></el-input>
+                    <el-date-picker v-model="onlineFilter.payTimeRange" type="daterange" range-separator="至" start-placeholder="支付开始" end-placeholder="支付结束" style="grid-column: span 2"></el-date-picker>
+                    <el-date-picker v-model="onlineFilter.createTimeRange" type="daterange" range-separator="至" start-placeholder="创建开始" end-placeholder="创建结束" style="grid-column: span 2"></el-date-picker>
+                    <el-select v-model="onlineFilter.payType" placeholder="收款类型" clearable>
+                      <el-option v-for="t in payTypeOptions" :key="t" :label="t" :value="t"></el-option>
+                    </el-select>
+                    <el-select v-model="onlineFilter.bizType" placeholder="业务类型" clearable>
+                      <el-option v-for="b in bizTypeOptions" :key="b" :label="b" :value="b"></el-option>
+                    </el-select>
+                    <el-select v-model="onlineFilter.splitStatus" placeholder="分账状态" clearable>
+                      <el-option v-for="s in splitStatusOptions" :key="s" :label="s" :value="s"></el-option>
+                    </el-select>
+                    <el-input v-model="onlineFilter.settleNo" placeholder="结算单号" clearable></el-input>
+                  </div>
+                  <div class="filter-actions">
+                    <el-button type="primary" @click="searchOnline">查询</el-button>
+                    <el-button @click="resetOnline">重置</el-button>
+                    <el-button @click="exportOnline"><el-icon><Download /></el-icon> 导出</el-button>
+                  </div>
+
+                  <el-table :data="onlinePagedData" style="width: 100%">
+                    <el-table-column type="expand">
+                      <template #default="{ row }">
+                        <div class="expand-row">
+                          <div class="er-grid">
+                            <div class="er-item"><span class="er-label">支付记录单号</span><span class="er-value">{{ row.payNo }}</span></div>
+                            <div class="er-item"><span class="er-label">订单号</span><span class="er-value">{{ row.orderNo }}</span></div>
+                            <div class="er-item"><span class="er-label">统一订单号</span><span class="er-value">{{ row.unionOrderNo }}</span></div>
+                            <div class="er-item"><span class="er-label">合同编号</span><span class="er-value">{{ row.contractNo || '-' }}</span></div>
+                            <div class="er-item"><span class="er-label">支付时间</span><span class="er-value">{{ row.payTime }}</span></div>
+                            <div class="er-item"><span class="er-label">创建日期</span><span class="er-value">{{ row.createTime }}</span></div>
+                            <div class="er-item"><span class="er-label">收款银行</span><span class="er-value">{{ row.bank || '-' }}</span></div>
+                            <div class="er-item"><span class="er-label">单据日期</span><span class="er-value">{{ row.billDate || '-' }}</span></div>
+                          </div>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="payTime" label="支付时间" width="150"></el-table-column>
+                    <el-table-column prop="transNo" label="交易单号" width="180">
+                      <template #default="{ row }"><span style="color:var(--pg-primary)">{{ row.transNo }}</span></template>
+                    </el-table-column>
+                    <el-table-column prop="customer" label="客户姓名" width="120"></el-table-column>
+                    <el-table-column prop="bizType" label="业务类型" width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="bizTypeTag(row.bizType)" effect="light">{{ row.bizType }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="payType" label="收款类型" width="100"></el-table-column>
+                    <el-table-column prop="payMethod" label="收款方式" width="110"></el-table-column>
+                    <el-table-column prop="channel" label="收款渠道" width="100"></el-table-column>
+                    <el-table-column prop="entity" label="收款商户" min-width="160"></el-table-column>
+                    <el-table-column label="支付金额" width="110" align="right">
+                      <template #default="{ row }"><span class="amount-cell">{{ money(row.amount) }}</span></template>
+                    </el-table-column>
+                    <el-table-column prop="receiver" label="收款人" width="100"></el-table-column>
+                    <el-table-column prop="receiverDept" label="收款人部门" width="110"></el-table-column>
+                    <el-table-column label="操作" width="80" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="viewOrder(row)">订单</el-button>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="onlinePage"
+                      :page-size="pageSize"
+                      :total="onlineFilteredData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+
+                <!-- 线下收款 -->
+                <el-tab-pane label="线下收款" name="offline">
+                  <div class="filter-grid">
+                    <el-input v-model="offlineFilter.payNo" placeholder="支付记录单号" clearable></el-input>
+                    <el-input v-model="offlineFilter.receiptNo" placeholder="收据编号" clearable></el-input>
+                    <el-input v-model="offlineFilter.sessionNo" placeholder="支付会话单号" clearable></el-input>
+                    <el-input v-model="offlineFilter.contractNo" placeholder="合同编号" clearable></el-input>
+                    <el-input v-model="offlineFilter.customer" placeholder="客户姓名" clearable></el-input>
+                    <el-input v-model="offlineFilter.sales" placeholder="销售顾问" clearable></el-input>
+                    <el-date-picker v-model="offlineFilter.payTimeRange" type="daterange" range-separator="至" start-placeholder="支付开始" end-placeholder="支付结束" style="grid-column: span 2"></el-date-picker>
+                    <el-date-picker v-model="offlineFilter.createTimeRange" type="daterange" range-separator="至" start-placeholder="创建开始" end-placeholder="创建结束" style="grid-column: span 2"></el-date-picker>
+                    <el-select v-model="offlineFilter.payMethod" placeholder="收款方式" clearable>
+                      <el-option v-for="m in offlineMethodOptions" :key="m" :label="m" :value="m"></el-option>
+                    </el-select>
+                    <el-select v-model="offlineFilter.auditStatus" placeholder="审核状态" clearable>
+                      <el-option v-for="s in auditStatusOptions" :key="s" :label="s" :value="s"></el-option>
+                    </el-select>
+                    <el-input v-model="offlineFilter.dept" placeholder="销售部门" clearable></el-input>
+                    <el-input v-model="offlineFilter.receiver" placeholder="收款人" clearable></el-input>
+                    <el-input v-model="offlineFilter.receiverDept" placeholder="收款人部门" clearable></el-input>
+                    <el-select v-model="offlineFilter.bizType" placeholder="业务类型" clearable>
+                      <el-option v-for="b in bizTypeOptions" :key="b" :label="b" :value="b"></el-option>
+                    </el-select>
+                    <el-select v-model="offlineFilter.splitStatus" placeholder="分账状态" clearable>
+                      <el-option v-for="s in offlineSplitStatusOptions" :key="s" :label="s" :value="s"></el-option>
+                    </el-select>
+                    <el-input v-model="offlineFilter.settleNo" placeholder="结算单号" clearable></el-input>
+                  </div>
+                  <div class="filter-actions">
+                    <el-button type="primary" @click="searchOffline">查询</el-button>
+                    <el-button @click="resetOffline">重置</el-button>
+                    <el-button @click="exportOffline"><el-icon><Download /></el-icon> 导出</el-button>
+                  </div>
+
+                  <el-table :data="offlinePagedData" style="width: 100%">
+                    <el-table-column type="expand">
+                      <template #default="{ row }">
+                        <div class="expand-row">
+                          <div class="er-grid">
+                            <div class="er-item"><span class="er-label">支付记录单号</span><span class="er-value">{{ row.payNo }}</span></div>
+                            <div class="er-item"><span class="er-label">订单号</span><span class="er-value">{{ row.orderNo }}</span></div>
+                            <div class="er-item"><span class="er-label">支付会话单号</span><span class="er-value">{{ row.sessionNo }}</span></div>
+                            <div class="er-item"><span class="er-label">合同编号</span><span class="er-value">{{ row.contractNo || '-' }}</span></div>
+                            <div class="er-item"><span class="er-label">支付时间</span><span class="er-value">{{ row.payTime }}</span></div>
+                            <div class="er-item"><span class="er-label">创建日期</span><span class="er-value">{{ row.createTime }}</span></div>
+                            <div class="er-item"><span class="er-label">收款银行</span><span class="er-value">{{ row.bank || '-' }}</span></div>
+                            <div class="er-item"><span class="er-label">单据日期</span><span class="er-value">{{ row.billDate || '-' }}</span></div>
+                          </div>
+                          <div v-if="row.voucher" class="voucher-box">
+                            <div class="voucher-title">付款凭证</div>
+                            <div style="font-size:12px;color:var(--pg-text-secondary)">
+                              <div>支付时间：{{ row.voucher.payTime }}</div>
+                              <div>付款方式：{{ row.voucher.payMethod }}</div>
+                              <div>商品说明：{{ row.voucher.goodsDesc }}</div>
+                              <div>收单机构：{{ row.voucher.acquirer }}</div>
+                              <div>清算机构：{{ row.voucher.clearing }}</div>
+                              <div>收款方全称：{{ row.voucher.payee }}</div>
+                            </div>
+                          </div>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="payTime" label="支付时间" width="150"></el-table-column>
+                    <el-table-column prop="receiptNo" label="收据编号" width="140"></el-table-column>
+                    <el-table-column prop="customer" label="客户姓名" width="120"></el-table-column>
+                    <el-table-column prop="bizType" label="业务类型" width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="bizTypeTag(row.bizType)" effect="light">{{ row.bizType }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="payType" label="收款类型" width="100"></el-table-column>
+                    <el-table-column prop="payMethod" label="收款方式" width="110"></el-table-column>
+                    <el-table-column prop="entity" label="收款商户" min-width="160"></el-table-column>
+                    <el-table-column label="支付金额" width="110" align="right">
+                      <template #default="{ row }"><span class="amount-cell">{{ money(row.amount) }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="审核状态" width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="auditStatusType(row.auditStatus)" effect="light">{{ row.auditStatus }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="receiver" label="收款人" width="100"></el-table-column>
+                    <el-table-column prop="receiverDept" label="收款人部门" width="110"></el-table-column>
+                    <el-table-column prop="remark" label="备注" width="80">
+                      <template #default="{ row }">{{ row.remark || '-' }}</template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="140" fixed="right">
+                      <template #default="{ row }">
+                        <el-button v-if="row.auditStatus === '审批中'" link type="primary" @click="openAudit(row)">审核</el-button>
+                        <el-button link type="primary" @click="viewOrder(row)">订单</el-button>
+                        <el-button link type="primary" @click="viewAuditLog(row)">审批记录</el-button>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="offlinePage"
+                      :page-size="pageSize"
+                      :total="offlineFilteredData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </div>
+
+          <!-- 登记线下收款 -->
+          <el-dialog v-model="registerVisible" title="登记线下收款" width="620px">
+            <el-form :model="regForm" label-width="110px">
+              <el-form-item label="匹配订单" required>
+                <el-select v-model="regForm.orderNo" filterable placeholder="选择订单" style="width:100%" @change="onRegOrderChange">
+                  <el-option v-for="o in orders" :key="o.orderNo" :label="o.orderNo + ' · ' + o.customer + ' · ' + o.entity" :value="o.orderNo"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="收款方式" required>
+                <el-radio-group v-model="regForm.payMethod">
+                  <el-radio value="银行转账">银行转账</el-radio>
+                  <el-radio value="现金">现金</el-radio>
+                  <el-radio value="POS刷卡">POS刷卡</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="收款类型" required>
+                <el-radio-group v-model="regForm.payType">
+                  <el-radio value="预售金">预售金</el-radio>
+                  <el-radio value="诚意金">诚意金</el-radio>
+                  <el-radio value="定金">定金</el-radio>
+                  <el-radio value="合同金">合同金</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="收款金额" required>
+                <el-input-number v-model="regForm.amount" :min="0" :step="500" :precision="2" style="width:200px"></el-input-number>
+                <span class="muted" style="margin-left:8px;font-size:12px">订单应收 {{ money(regReceivable) }}</span>
+              </el-form-item>
+              <el-form-item label="签约主体">
+                <el-input v-model="regForm.entity" readonly></el-input>
+              </el-form-item>
+              <el-form-item label="收款时间" required>
+                <el-date-picker v-model="regForm.payTime" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="选择收款时间" style="width:100%"></el-date-picker>
+              </el-form-item>
+              <el-form-item label="备注">
+                <el-input v-model="regForm.remark" type="textarea" :rows="2" placeholder="选填"></el-input>
+              </el-form-item>
+            </el-form>
+            <el-alert type="info" :closable="false" show-icon
+              title="线下收款由销售顾问录入，财务审核通过后完成对账；不参与自动分账，月嫂报酬、推荐佣金由签约主体线下另行付款。"></el-alert>
+            <template #footer>
+              <el-button @click="registerVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmRegister">确认登记</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 审核确认 -->
+          <el-dialog v-model="auditVisible" title="审核确认" width="480px">
+            <div style="background:#f5f7fa;border-radius:8px;padding:16px;margin-bottom:16px">
+              <div style="font-size:13px;color:var(--pg-text-secondary);margin-bottom:12px">支付信息</div>
+              <div style="display:flex;justify-content:space-between;font-size:14px">
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:4px">支付会话单号</div>
+                  <div>{{ curAuditRow.sessionNo }}</div>
+                </div>
+                <div style="text-align:right">
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:4px">客户姓名</div>
+                  <div>{{ curAuditRow.customer }}</div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="curAuditRow.voucher" style="margin-bottom:16px">
+              <div style="font-size:13px;color:var(--pg-text-secondary);margin-bottom:8px">付款凭证</div>
+              <div style="border:1px solid var(--pg-border);border-radius:8px;padding:12px;background:#fff">
+                <div style="display:flex;gap:12px;font-size:12px">
+                  <div style="flex:1">
+                    <div style="color:var(--pg-text-secondary);margin-bottom:4px">支付时间</div>
+                    <div>{{ curAuditRow.voucher.payTime }}</div>
+                  </div>
+                  <div style="flex:1">
+                    <div style="color:var(--pg-text-secondary);margin-bottom:4px">付款方式</div>
+                    <div>{{ curAuditRow.voucher.payMethod }}</div>
+                  </div>
+                </div>
+                <div style="margin-top:8px;font-size:12px">
+                  <div style="color:var(--pg-text-secondary);margin-bottom:4px">商品说明</div>
+                  <div>{{ curAuditRow.voucher.goodsDesc }}</div>
+                </div>
+                <div style="margin-top:8px;font-size:12px">
+                  <div style="color:var(--pg-text-secondary);margin-bottom:4px">收款方全称</div>
+                  <div>{{ curAuditRow.voucher.payee }}</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:16px">
+              <div style="font-size:13px;color:var(--pg-text-secondary);margin-bottom:8px">核销金额</div>
+              <div style="font-size:24px;font-weight:700;color:var(--pg-text)">¥ {{ curAuditRow.amount?.toLocaleString('zh-CN', { minimumFractionDigits: 2 }) }}</div>
+            </div>
+
+            <el-form label-width="0">
+              <el-form-item>
+                <div style="font-size:13px;color:var(--pg-text-secondary);margin-bottom:8px">备注</div>
+                <el-input v-model="auditRemark" type="textarea" :rows="3" placeholder="请输入审核备注"></el-input>
+              </el-form-item>
+            </el-form>
+
+            <template #footer>
+              <el-button type="danger" plain @click="confirmAuditReject" style="width:100px">拒绝</el-button>
+              <el-button type="primary" @click="confirmAuditPass" style="width:100px">通过</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 审批记录 -->
+          <el-dialog v-model="auditLogVisible" title="审批记录" width="520px">
+            <div style="background:#f5f7fa;border-radius:8px;padding:16px;margin-bottom:16px">
+              <div style="font-size:13px;color:var(--pg-text-secondary);margin-bottom:12px">关联信息</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px">
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">关联订单</div>
+                  <div>{{ curAuditRow.orderNo }}</div>
+                </div>
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">收款银行</div>
+                  <div>{{ curAuditRow.bank || '-' }}</div>
+                </div>
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">关联合同</div>
+                  <div>{{ curAuditRow.contractNo || '-' }}</div>
+                </div>
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">支付方式</div>
+                  <div>{{ curAuditRow.payMethod }}</div>
+                </div>
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">收款渠道</div>
+                  <div>{{ curAuditRow.channel || '-' }}</div>
+                </div>
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">支付时间</div>
+                  <div>{{ curAuditRow.payTime }}</div>
+                </div>
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">收据编号</div>
+                  <div>{{ curAuditRow.receiptNo }}</div>
+                </div>
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">单据日期</div>
+                  <div>{{ curAuditRow.billDate || '-' }}</div>
+                </div>
+                <div>
+                  <div style="color:var(--pg-text-secondary);font-size:12px;margin-bottom:2px">创建日期</div>
+                  <div>{{ curAuditRow.createTime }}</div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="curAuditRow.voucher" style="margin-bottom:16px">
+              <div style="font-size:13px;color:var(--pg-text-secondary);margin-bottom:8px">付款凭证</div>
+              <div style="border:1px solid var(--pg-border);border-radius:8px;padding:12px;background:#fff">
+                <div style="display:flex;gap:12px;font-size:12px">
+                  <div style="flex:1">
+                    <div style="color:var(--pg-text-secondary);margin-bottom:4px">支付时间</div>
+                    <div>{{ curAuditRow.voucher.payTime }}</div>
+                  </div>
+                  <div style="flex:1">
+                    <div style="color:var(--pg-text-secondary);margin-bottom:4px">付款方式</div>
+                    <div>{{ curAuditRow.voucher.payMethod }}</div>
+                  </div>
+                </div>
+                <div style="margin-top:8px;font-size:12px">
+                  <div style="color:var(--pg-text-secondary);margin-bottom:4px">商品说明</div>
+                  <div>{{ curAuditRow.voucher.goodsDesc }}</div>
+                </div>
+                <div style="margin-top:8px;font-size:12px">
+                  <div style="color:var(--pg-text-secondary);margin-bottom:4px">收款方全称</div>
+                  <div>{{ curAuditRow.voucher.payee }}</div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="curAuditRow.auditLogs && curAuditRow.auditLogs.length">
+              <div style="font-size:13px;color:var(--pg-text-secondary);margin-bottom:12px">审批记录</div>
+              <div v-for="(log, i) in curAuditRow.auditLogs" :key="i" style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--pg-border)">
+                <div style="width:8px;height:8px;border-radius:50%;background:var(--pg-success)"></div>
+                <div style="flex:1">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span style="font-weight:600">{{ log.operator }}</span>
+                    <el-tag size="small" :type="log.type === 'success' ? 'success' : 'danger'" effect="light">{{ log.action }}</el-tag>
+                  </div>
+                  <div v-if="log.note" style="font-size:12px;color:var(--pg-text-secondary);margin-top:4px">备注：{{ log.note }}</div>
+                </div>
+                <div style="font-size:12px;color:var(--pg-text-secondary)">{{ log.time }}</div>
+              </div>
+            </div>
+            <div v-else style="color:var(--pg-text-secondary);text-align:center;padding:20px">暂无审批记录</div>
+
+            <template #footer>
+              <el-button type="primary" @click="auditLogVisible = false" style="width:100px">确认</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        const activeTab = ref('online');
+        const pageSize = 10;
+
+        // 可匹配订单
+        const orders = ref([
+          { orderNo:'DD20260901003', customer:'张三', entity:'上海XX家政有限公司', receivable:15600 },
+          { orderNo:'DD20260905008', customer:'周**', entity:'深圳ZZ家政服务有限公司', receivable:18000 },
+          { orderNo:'DD20260907002', customer:'吴**', entity:'广州YY家政服务有限公司', receivable:20000 },
+          { orderNo:'DD20260910006', customer:'郑**', entity:'上海XX家政有限公司', receivable:16000 },
+          { orderNo:'DD20260815009', customer:'陈六', entity:'广州YY家政服务有限公司', receivable:24486 }
+        ]);
+        const orderInfo = (no) => orders.value.find(o => o.orderNo === no);
+
+        // 线上收款数据（渠道=易宝，参与分账；结算单在收到第一笔易宝收款后生成，一订单只一个结算单）
+        const onlineData = ref([
+          // ===== CANON 易宝收款 =====
+          { payNo:'SK20260901012', orderNo:'DD20260901003', unionOrderNo:'ZL20260901012', contractNo:'', transNo:'4500000350202609018522771012', customer:'张三', bizType:'月嫂', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:3000.00, splitStatus:'已分账', settleNo:'JS20260915001', entity:'上海XX家政有限公司', sales:'刘晓庆', dept:'广州壹组', receiver:'刘晓庆', receiverDept:'广州壹组', payTime:'2026/09/01 10:12', createTime:'2026/9/1', bank:'', billDate:'' },
+          { payNo:'SK20260828009', orderNo:'DD20260828011', unionOrderNo:'ZL20260828009', contractNo:'', transNo:'4500000330202608289353371009', customer:'李四', bizType:'月嫂', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:20000.00, splitStatus:'已分账', settleNo:'JS20260915008', entity:'深圳ZZ家政服务有限公司', sales:'黄敏仪', dept:'北滘店', receiver:'黄敏仪', receiverDept:'北滘店', payTime:'2026/08/28 14:20', createTime:'2026/8/28', bank:'', billDate:'' },
+          { payNo:'SK20260914021', orderNo:'DD20260820005', unionOrderNo:'ZL20260914021', contractNo:'', transNo:'2026091423001468961406021021', customer:'王五', bizType:'育婴师', payType:'合同金', payMethod:'动态支付码', channel:'易宝', amount:15600.00, splitStatus:'已分账', settleNo:'JS20260915010', entity:'广州YY家政服务有限公司', sales:'潘丽媚', dept:'广州壹组', receiver:'潘丽媚', receiverDept:'广州壹组', payTime:'2026/09/14 09:35', createTime:'2026/9/14', bank:'', billDate:'' },
+          { payNo:'SK20260913008', orderNo:'DD20260815009', unionOrderNo:'ZL20260913008', contractNo:'', transNo:'4500000364202609137046936008', customer:'陈六', bizType:'月嫂', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:22000.00, splitStatus:'已分账', settleNo:'JS20260815001', entity:'广州YY家政服务有限公司', sales:'刘晓庆', dept:'广州壹组', receiver:'刘晓庆', receiverDept:'广州壹组', payTime:'2026/09/13 16:08', createTime:'2026/9/13', bank:'', billDate:'' },
+          { payNo:'SK20260810004', orderNo:'DD20260810004', unionOrderNo:'ZL20260810004', contractNo:'', transNo:'4500000356202608101429148004', customer:'刘七', bizType:'养老', payType:'合同金', payMethod:'动态支付码', channel:'易宝', amount:9810.00, splitStatus:'已分账', settleNo:'JS20260810001', entity:'深圳ZZ家政服务有限公司', sales:'伦蓝蓝', dept:'北滘店', receiver:'伦蓝蓝', receiverDept:'北滘店', payTime:'2026/08/10 11:26', createTime:'2026/8/10', bank:'', billDate:'' },
+          { payNo:'SK20260805001', orderNo:'DD20260805002', unionOrderNo:'ZL20260805001', contractNo:'', transNo:'4500000324202608053975610001', customer:'赵八', bizType:'月嫂', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:20000.00, splitStatus:'已分账', settleNo:'JS20260910002', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', payTime:'2026/08/05 15:42', createTime:'2026/8/5', bank:'', billDate:'' },
+          { payNo:'SK20260728001', orderNo:'DD20260805002', unionOrderNo:'ZL20260728001', contractNo:'', transNo:'4500000363202607289458352001', customer:'赵八', bizType:'月嫂', payType:'诚意金', payMethod:'动态支付码', channel:'易宝', amount:300.00, splitStatus:'已分账', settleNo:'JS20260910002', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', payTime:'2026/07/28 10:05', createTime:'2026/7/28', bank:'', billDate:'' },
+          { payNo:'SK20260818006', orderNo:'DD20260818006', unionOrderNo:'ZL20260818006', contractNo:'', transNo:'4500000360202608181849688006', customer:'孙二', bizType:'育婴师', payType:'合同金', payMethod:'动态支付码', channel:'易宝', amount:9810.00, splitStatus:'已分账', settleNo:'JS20260818001', entity:'广州YY家政服务有限公司', sales:'郑婷婷', dept:'广州贰组', receiver:'郑婷婷', receiverDept:'广州贰组', payTime:'2026/08/18 13:47', createTime:'2026/8/18', bank:'', billDate:'' },
+          // 待发起合同订单的定金收款（发起合同前置：订单须有定金收款记录）
+          { payNo:'SK20260917031', orderNo:'DD20260916001', unionOrderNo:'ZL20260917031', contractNo:'', transNo:'4500000350202609178522771031', customer:'郑一', bizType:'育婴师', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:4320.00, splitStatus:'待分账', settleNo:'待生成', entity:'上海XX家政有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', payTime:'2026-09-17 10:20', createTime:'2026/9/17', bank:'', billDate:'' },
+          { payNo:'SK20260915032', orderNo:'DD20260914002', unionOrderNo:'ZL20260915032', contractNo:'', transNo:'4500000330202609159353371032', customer:'吴十', bizType:'月嫂', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:4680.00, splitStatus:'待分账', settleNo:'待生成', entity:'广州YY家政服务有限公司', sales:'刘晓庆', dept:'广州壹组', receiver:'刘晓庆', receiverDept:'广州壹组', payTime:'2026-09-15 09:40', createTime:'2026/9/15', bank:'', billDate:'' },
+          { payNo:'SK20260913033', orderNo:'DD20260912007', unionOrderNo:'ZL20260913033', contractNo:'', transNo:'4500000364202609137046936033', customer:'周九', bizType:'育婴师', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:4320.00, splitStatus:'待分账', settleNo:'待生成', entity:'深圳ZZ家政服务有限公司', sales:'伦蓝蓝', dept:'北滘店', receiver:'伦蓝蓝', receiverDept:'北滘店', payTime:'2026-09-13 15:10', createTime:'2026/9/13', bank:'', billDate:'' },
+          { payNo:'SK20260908034', orderNo:'DD20260908003', unionOrderNo:'ZL20260908034', contractNo:'HT20260908004', transNo:'4500000324202609083975610034', customer:'陈五', bizType:'月嫂', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:5040.00, splitStatus:'待分账', settleNo:'待生成', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', payTime:'2026-09-08 11:20', createTime:'2026/9/8', bank:'', billDate:'' },
+          // ===== 额外演示数据（易宝→有结算单、单号 3 位、类型属四枚举） =====
+          { payNo:'SK20260831409', orderNo:'DD20260831221', unionOrderNo:'ZL20260831693', contractNo:'', transNo:'4500000350202608318522771570', customer:'Babyy-zx#114829', bizType:'月嫂', payType:'预售金', payMethod:'动态支付码', channel:'易宝', amount:500.00, splitStatus:'已分账', settleNo:'JS20260901001', entity:'广州YY家政服务有限公司', sales:'刘晓庆', dept:'广州壹组', receiver:'刘晓庆', receiverDept:'广州壹组', payTime:'2026/08/31 23:59', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831410', orderNo:'DD20260831222', unionOrderNo:'ZL20260831694', contractNo:'', transNo:'4500000330202608319353371775', customer:'高洁仪#114830', bizType:'月嫂', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:1.00, splitStatus:'待分账', settleNo:'JS20260901007', entity:'深圳ZZ家政服务有限公司', sales:'黄敏仪1027销售部北滘', dept:'北滘店', receiver:'黄敏仪1027销售部北滘', receiverDept:'北滘店', payTime:'2026/08/31 23:55', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831411', orderNo:'DD20260831223', unionOrderNo:'ZL20260831695', contractNo:'', transNo:'2026083123001468961406021495', customer:'陈林英#111084', bizType:'育婴师', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:4466.00, splitStatus:'已分账', settleNo:'JS20260901002', entity:'广州YY家政服务有限公司', sales:'潘丽媚', dept:'广州壹组', receiver:'潘丽媚', receiverDept:'广州壹组', payTime:'2026/08/31 23:41', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831412', orderNo:'DD20260831224', unionOrderNo:'ZL20260831696', contractNo:'', transNo:'4500000364202608317046936435', customer:'卓苑娴#114774', bizType:'月嫂', payType:'预售金', payMethod:'动态支付码', channel:'易宝', amount:500.00, splitStatus:'待分账', settleNo:'JS20260901008', entity:'广州YY家政服务有限公司', sales:'刘晓庆', dept:'广州壹组', receiver:'刘晓庆', receiverDept:'广州壹组', payTime:'2026/08/31 23:31', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831413', orderNo:'DD20260831225', unionOrderNo:'ZL20260831697', contractNo:'', transNo:'4500000356202608311429148592', customer:'叶文浩#114235', bizType:'养老', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:3952.00, splitStatus:'待分账', settleNo:'JS20260901009', entity:'深圳ZZ家政服务有限公司', sales:'伦蓝蓝', dept:'北滘店', receiver:'伦蓝蓝', receiverDept:'北滘店', payTime:'2026/08/31 23:06', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831414', orderNo:'DD20260831226', unionOrderNo:'ZL20260831698', contractNo:'', transNo:'4500000324202608313975610009', customer:'谭杰珊#114827', bizType:'月嫂', payType:'预售金', payMethod:'动态支付码', channel:'易宝', amount:500.00, splitStatus:'已分账', settleNo:'JS20260901003', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', payTime:'2026/08/31 22:48', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831415', orderNo:'DD20260831227', unionOrderNo:'ZL20260831699', contractNo:'', transNo:'4500000363202608319458352274', customer:'叶文浩#114235', bizType:'养老', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:500.00, splitStatus:'分账失败', settleNo:'JS20260901010', entity:'深圳ZZ家政服务有限公司', sales:'伦蓝蓝', dept:'北滘店', receiver:'伦蓝蓝', receiverDept:'北滘店', payTime:'2026/08/31 22:39', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831416', orderNo:'DD20260831228', unionOrderNo:'ZL20260831700', contractNo:'', transNo:'4500000363202608313589550827', customer:'庄可盈#114822', bizType:'月嫂', payType:'诚意金', payMethod:'动态支付码', channel:'易宝', amount:100.00, splitStatus:'已分账', settleNo:'JS20260901004', entity:'深圳ZZ家政服务有限公司', sales:'项运', dept:'北滘店', receiver:'项运', receiverDept:'北滘店', payTime:'2026/08/31 21:46', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831417', orderNo:'DD20260831229', unionOrderNo:'ZL20260831701', contractNo:'', transNo:'4500000360202608311849688999', customer:'许丽萍#108669', bizType:'育婴师', payType:'合同金', payMethod:'动态支付码', channel:'易宝', amount:2000.00, splitStatus:'已分账', settleNo:'JS20260901005', entity:'广州YY家政服务有限公司', sales:'郑婷婷', dept:'广州贰组', receiver:'郑瑞华（苹果）', receiverDept:'客服组', payTime:'2026/08/31 21:37', createTime:'2026/8/31', bank:'', billDate:'' },
+          { payNo:'SK20260831418', orderNo:'DD20260831230', unionOrderNo:'ZL20260831702', contractNo:'', transNo:'4500000322202608319429687046', customer:'陆剑武#114820', bizType:'月嫂', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:4440.00, splitStatus:'已分账', settleNo:'JS20260901006', entity:'上海XX家政有限公司', sales:'吴小娟', dept:'育婴业务组', receiver:'吴小娟', receiverDept:'育婴业务组', payTime:'2026/08/31 21:28', createTime:'2026/8/31', bank:'', billDate:'' }
+        ]);
+
+        // 线下收款数据（渠道=线下，不参与分账；纯线下订单不生成结算单，settleNo 为空/待生成）
+        const offlineData = ref([
+          // ===== CANON 线下收款 =====
+          { payNo:'SK20260825001', receiptNo:'SD1025000001', sessionNo:'ZL20260825001', orderNo:'DD20260901003', contractNo:'', customer:'张三', bizType:'月嫂', payType:'预售金', payMethod:'银行转账', channel:'线下', amount:500.00, auditStatus:'已通过', splitStatus:'不参与分账', settleNo:'JS20260915001', entity:'上海XX家政有限公司', sales:'刘晓庆', dept:'广州壹组', receiver:'刘晓庆', receiverDept:'广州壹组', remark:'-', payTime:'2026/08/25 09:12', createTime:'2026/8/25', bank:'', billDate:'', voucher:null, auditLogs:[{ type:'success', time:'2026-08-25 09:30', action:'已通过', operator:'财务-王会计', note:'' }] },
+          { payNo:'SK20260915003', receiptNo:'SD1015000003', sessionNo:'ZL20260915003', orderNo:'DD20260828011', contractNo:'', customer:'李四', bizType:'月嫂', payType:'合同金', payMethod:'银行转账', channel:'线下', amount:4000.00, auditStatus:'已通过', splitStatus:'不参与分账', settleNo:'JS20260915008', entity:'深圳ZZ家政服务有限公司', sales:'黄敏仪', dept:'北滘店', receiver:'黄敏仪', receiverDept:'北滘店', remark:'-', payTime:'2026/09/15 11:05', createTime:'2026/9/15', bank:'', billDate:'', voucher:null, auditLogs:[{ type:'success', time:'2026-09-15 11:20', action:'已通过', operator:'财务-王会计', note:'' }] },
+          // ===== 额外演示数据（线下→不参与分账；纯线下订单无结算单，settleNo 为空） =====
+          { payNo:'SK20260920492', receiptNo:'SD1418434229', sessionNo:'ZL20260920056', orderNo:'DD202609200332', contractNo:'', customer:'陈锦沃#116051', bizType:'月嫂', payType:'预售金', payMethod:'银行转账', channel:'线下', amount:500.00, auditStatus:'审批中', splitStatus:'不参与分账', settleNo:'', entity:'佛山市氧阁家政服务有限公司', sales:'舒楠', dept:'南海店', receiver:'舒楠', receiverDept:'南海店', remark:'-', payTime:'2026/09/20 10:33', createTime:'2026/9/20', bank:'SDNSYH', billDate:'2026-09-18T16:00:00.000Z', voucher:{ payTime:'2026-09-19 11:08:23', payMethod:'招商银行信用卡(8369)', goodsDesc:'佛山市氧阁家政服务有限公司', acquirer:'广东顺德农村商业银行股份有限公司', clearing:'中国银联股份有限公司', payee:'佛山市氧阁家政服务有限公司' }, auditLogs:[] },
+          { payNo:'SK20260919001', receiptNo:'SD1040045296-1', sessionNo:'ZL20260919789', orderNo:'DD20260919789', contractNo:'', customer:'李尚凯#111009', bizType:'育婴师', payType:'合同金', payMethod:'银行转账', channel:'线下', amount:18662.00, auditStatus:'已通过', splitStatus:'不参与分账', settleNo:'', entity:'广州YY家政服务有限公司', sales:'黄婉玉', dept:'容桂店', receiver:'蒋尊喜（金桔）', receiverDept:'-', remark:'-', payTime:'2026/09/19 10:23', createTime:'2026/9/19', bank:'', billDate:'', voucher:null, auditLogs:[{ type:'success', time:'2026-09-19 10:30', action:'已通过', operator:'财务-王会计', note:'' }] },
+          { payNo:'SK20260918001', receiptNo:'SD30012809-5', sessionNo:'ZL20260918789', orderNo:'DD20260918789', contractNo:'', customer:'余伟珊#104797', bizType:'月嫂', payType:'合同金', payMethod:'银行转账', channel:'线下', amount:28371.00, auditStatus:'已通过', splitStatus:'不参与分账', settleNo:'', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', remark:'-', payTime:'2026/09/18 16:17', createTime:'2026/9/18', bank:'', billDate:'', voucher:null, auditLogs:[{ type:'success', time:'2026-09-18 16:20', action:'已通过', operator:'财务-王会计', note:'' }] },
+          { payNo:'SK20260918002', receiptNo:'SD30012809-4', sessionNo:'ZL20260918790', orderNo:'DD20260918790', contractNo:'', customer:'苏小惠#111363', bizType:'月嫂', payType:'合同金', payMethod:'银行转账', channel:'线下', amount:2927.69, auditStatus:'已通过', splitStatus:'不参与分账', settleNo:'', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', remark:'-', payTime:'2026/09/18 16:16', createTime:'2026/9/18', bank:'', billDate:'', voucher:null, auditLogs:[{ type:'success', time:'2026-09-18 16:20', action:'已通过', operator:'财务-王会计', note:'' }] },
+          { payNo:'SK20260918003', receiptNo:'SD30012809-3', sessionNo:'ZL20260918791', orderNo:'DD20260918791', contractNo:'', customer:'尹密密#111647', bizType:'养老', payType:'合同金', payMethod:'银行转账', channel:'线下', amount:7110.06, auditStatus:'已通过', splitStatus:'不参与分账', settleNo:'', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', remark:'-', payTime:'2026/09/18 16:15', createTime:'2026/9/18', bank:'', billDate:'', voucher:null, auditLogs:[{ type:'success', time:'2026-09-18 16:20', action:'已通过', operator:'财务-王会计', note:'' }] },
+          { payNo:'SK20260918004', receiptNo:'SD30012809-2', sessionNo:'ZL20260918792', orderNo:'DD20260918792', contractNo:'', customer:'熊雨濛#112734', bizType:'月嫂', payType:'合同金', payMethod:'银行转账', channel:'线下', amount:15224.00, auditStatus:'已通过', splitStatus:'不参与分账', settleNo:'', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', remark:'-', payTime:'2026/09/18 16:13', createTime:'2026/9/18', bank:'', billDate:'', voucher:null, auditLogs:[{ type:'success', time:'2026-09-18 16:20', action:'已通过', operator:'财务-王会计', note:'' }] },
+          { payNo:'SK20260918005', receiptNo:'SD30012809-1', sessionNo:'ZL20260918793', orderNo:'DD20260918793', contractNo:'', customer:'罗玉婷#104027', bizType:'育婴师', payType:'合同金', payMethod:'银行转账', channel:'线下', amount:21745.00, auditStatus:'已通过', splitStatus:'不参与分账', settleNo:'', entity:'广州YY家政服务有限公司', sales:'刘爽', dept:'广州贰组', receiver:'刘爽', receiverDept:'广州贰组', remark:'-', payTime:'2026/09/18 16:12', createTime:'2026/9/18', bank:'', billDate:'', voucher:null, auditLogs:[{ type:'success', time:'2026-09-18 16:20', action:'已通过', operator:'财务-王会计', note:'' }] }
+        ]);
+
+        // 筛选选项
+        const payTypeOptions = ['预售金', '诚意金', '定金', '合同金'];
+        const offlineMethodOptions = ['银行转账', '现金', 'POS刷卡'];
+        const auditStatusOptions = ['审批中', '已通过', '已拒绝'];
+        const bizTypeOptions = ['月嫂', '育婴师', '养老'];
+        const splitStatusOptions = ['待分账', '已分账', '分账失败'];
+        const offlineSplitStatusOptions = ['不参与分账'];
+
+        // 线上筛选
+        const onlineFilter = ref({ payNo:'', orderNo:'', contractNo:'', customer:'', transNo:'', sales:'', dept:'', receiver:'', receiverDept:'', payTimeRange:[], createTimeRange:[], payType:'', bizType:'', splitStatus:'', settleNo:'' });
+        const onlinePage = ref(1);
+
+        // 线下筛选
+        const offlineFilter = ref({ payNo:'', receiptNo:'', sessionNo:'', contractNo:'', customer:'', sales:'', payTimeRange:[], createTimeRange:[], payMethod:'', auditStatus:'', dept:'', receiver:'', receiverDept:'', bizType:'', splitStatus:'', settleNo:'' });
+        const offlinePage = ref(1);
+
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2 });
+        const auditStatusType = (s) => ({ '审批中':'warning', '已通过':'success', '已拒绝':'danger' }[s] || 'info');
+        const bizTypeTag = (b) => ({ '月嫂':'primary', '育婴师':'success', '养老':'warning' }[b] || 'info');
+        const splitStatusType = (s) => ({ '待分账':'warning', '已分账':'success', '分账失败':'danger' }[s] || 'info');
+        const offlineSplitStatusType = (s) => ({ '不参与分账':'info' }[s] || 'info');
+
+        // 线上筛选逻辑
+        const onlineFilteredData = computed(() => onlineData.value.filter(row => {
+          const f = onlineFilter.value;
+          if (f.payNo && !row.payNo.includes(f.payNo)) return false;
+          if (f.orderNo && !row.orderNo.includes(f.orderNo)) return false;
+          if (f.contractNo && !(row.contractNo || '').includes(f.contractNo)) return false;
+          if (f.customer && !row.customer.includes(f.customer)) return false;
+          if (f.transNo && !row.transNo.includes(f.transNo)) return false;
+          if (f.sales && !row.sales.includes(f.sales)) return false;
+          if (f.dept && !row.dept.includes(f.dept)) return false;
+          if (f.receiver && !row.receiver.includes(f.receiver)) return false;
+          if (f.receiverDept && !row.receiverDept.includes(f.receiverDept)) return false;
+          if (f.payType && row.payType !== f.payType) return false;
+          if (f.bizType && row.bizType !== f.bizType) return false;
+          if (f.splitStatus && row.splitStatus !== f.splitStatus) return false;
+          if (f.settleNo && !(row.settleNo || '').includes(f.settleNo)) return false;
+          return true;
+        }));
+        const onlinePagedData = computed(() => {
+          const start = (onlinePage.value - 1) * pageSize;
+          return onlineFilteredData.value.slice(start, start + pageSize);
+        });
+
+        // 线下筛选逻辑
+        const offlineFilteredData = computed(() => offlineData.value.filter(row => {
+          const f = offlineFilter.value;
+          if (f.payNo && !row.payNo.includes(f.payNo)) return false;
+          if (f.receiptNo && !row.receiptNo.includes(f.receiptNo)) return false;
+          if (f.sessionNo && !row.sessionNo.includes(f.sessionNo)) return false;
+          if (f.contractNo && !(row.contractNo || '').includes(f.contractNo)) return false;
+          if (f.customer && !row.customer.includes(f.customer)) return false;
+          if (f.sales && !row.sales.includes(f.sales)) return false;
+          if (f.payMethod && row.payMethod !== f.payMethod) return false;
+          if (f.auditStatus && row.auditStatus !== f.auditStatus) return false;
+          if (f.dept && !row.dept.includes(f.dept)) return false;
+          if (f.receiver && !row.receiver.includes(f.receiver)) return false;
+          if (f.receiverDept && !row.receiverDept.includes(f.receiverDept)) return false;
+          if (f.bizType && row.bizType !== f.bizType) return false;
+          if (f.splitStatus && row.splitStatus !== f.splitStatus) return false;
+          if (f.settleNo && !(row.settleNo || '').includes(f.settleNo)) return false;
+          return true;
+        }));
+        const offlinePagedData = computed(() => {
+          const start = (offlinePage.value - 1) * pageSize;
+          return offlineFilteredData.value.slice(start, start + pageSize);
+        });
+
+        // 搜索/重置
+        const searchOnline = () => { onlinePage.value = 1; ElementPlus.ElMessage.success('查询完成'); };
+        const resetOnline = () => { onlineFilter.value = { payNo:'', orderNo:'', contractNo:'', customer:'', transNo:'', sales:'', dept:'', receiver:'', receiverDept:'', payTimeRange:[], createTimeRange:[], payType:'', bizType:'', splitStatus:'', settleNo:'' }; onlinePage.value = 1; };
+        const searchOffline = () => { offlinePage.value = 1; ElementPlus.ElMessage.success('查询完成'); };
+        const resetOffline = () => { offlineFilter.value = { payNo:'', receiptNo:'', sessionNo:'', contractNo:'', customer:'', sales:'', payTimeRange:[], createTimeRange:[], payMethod:'', auditStatus:'', dept:'', receiver:'', receiverDept:'', bizType:'', splitStatus:'', settleNo:'' }; offlinePage.value = 1; };
+
+        // 导出
+        const exportOnline = () => { ElementPlus.ElMessage.success('线上收款数据已导出（原型演示）'); };
+        const exportOffline = () => { ElementPlus.ElMessage.success('线下收款数据已导出（原型演示）'); };
+
+        // 查看订单
+        const viewOrder = (row) => { ElementPlus.ElMessage.info('查看订单 ' + row.orderNo + '（原型演示）'); };
+
+        // 查看结算单
+        const viewSettlement = (row) => { ElementPlus.ElMessage.info('查看结算单 ' + row.settleNo + '（原型演示）'); };
+
+        // 登记线下收款
+        const registerVisible = ref(false);
+        const regForm = ref({ orderNo:'', payMethod:'银行转账', payType:'合同金', amount:0, entity:'', payTime:'', remark:'' });
+        const regReceivable = computed(() => { const o = orderInfo(regForm.value.orderNo); return o ? o.receivable : 0; });
+        const openRegister = () => { regForm.value = { orderNo:'', payMethod:'银行转账', payType:'合同金', amount:0, entity:'', payTime:'', remark:'' }; registerVisible.value = true; };
+        const onRegOrderChange = (no) => { const o = orderInfo(no); if (o) { regForm.value.entity = o.entity; regForm.value.amount = o.receivable; } };
+        const confirmRegister = () => {
+          const o = orderInfo(regForm.value.orderNo);
+          if (!o) { ElementPlus.ElMessage.warning('请选择匹配订单'); return; }
+          if (!regForm.value.amount || regForm.value.amount <= 0) { ElementPlus.ElMessage.warning('请填写收款金额'); return; }
+          if (!regForm.value.payTime) { ElementPlus.ElMessage.warning('请选择收款时间'); return; }
+          const d = new Date();
+          const ymd = '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+          const seq = String(offlineData.value.filter(r => (r.payNo || '').indexOf('SK' + ymd) === 0).length + 1).padStart(3, '0');
+          const no = 'SK' + ymd + seq;
+          const receiptNo = 'SD' + String(Date.now()).slice(-10);
+          offlineData.value.unshift({
+            payNo: no, receiptNo: receiptNo, sessionNo: 'ZL' + ymd + seq, orderNo: o.orderNo, contractNo: '',
+            customer: o.customer, payType: regForm.value.payType, payMethod: regForm.value.payMethod, channel: '线下',
+            amount: regForm.value.amount, auditStatus: '审批中', splitStatus: '不参与分账', settleNo: '', entity: o.entity,
+            sales: '当前销售', dept: '销售部门', receiver: '当前销售', receiverDept: '销售部门',
+            remark: regForm.value.remark || '-', payTime: regForm.value.payTime, createTime: new Date().toLocaleDateString(),
+            bank: '', billDate: '', voucher: null, auditLogs: []
+          });
+          registerVisible.value = false;
+          ElementPlus.ElMessage.success('已登记线下收款，待财务审核');
+        };
+
+        // 审核操作
+        const auditVisible = ref(false);
+        const auditRemark = ref('');
+        const curAuditRow = ref({});
+
+        const openAudit = (row) => {
+          curAuditRow.value = row;
+          auditRemark.value = '';
+          auditVisible.value = true;
+        };
+
+        const confirmAuditPass = () => {
+          curAuditRow.value.auditStatus = '已通过';
+          curAuditRow.value.auditLogs = curAuditRow.value.auditLogs || [];
+          curAuditRow.value.auditLogs.push({
+            type: 'success',
+            time: new Date().toLocaleString(),
+            action: '已通过',
+            operator: '财务-王会计',
+            note: auditRemark.value
+          });
+          auditVisible.value = false;
+          ElementPlus.ElMessage.success('审核已通过');
+        };
+
+        const confirmAuditReject = () => {
+          if (!auditRemark.value.trim()) {
+            ElementPlus.ElMessage.warning('请输入驳回原因');
+            return;
+          }
+          curAuditRow.value.auditStatus = '已拒绝';
+          curAuditRow.value.auditLogs = curAuditRow.value.auditLogs || [];
+          curAuditRow.value.auditLogs.push({
+            type: 'danger',
+            time: new Date().toLocaleString(),
+            action: '已拒绝',
+            operator: '财务-王会计',
+            note: auditRemark.value
+          });
+          auditVisible.value = false;
+          ElementPlus.ElMessage.success('已拒绝');
+        };
+
+        // 审批记录
+        const auditLogVisible = ref(false);
+        const viewAuditLog = (row) => { curAuditRow.value = row; auditLogVisible.value = true; };
+
+        return {
+          activeTab, pageSize,
+          payTypeOptions, offlineMethodOptions, auditStatusOptions, bizTypeOptions, splitStatusOptions, offlineSplitStatusOptions,
+          onlineFilter, onlinePage, onlineFilteredData, onlinePagedData,
+          offlineFilter, offlinePage, offlineFilteredData, offlinePagedData,
+          money, auditStatusType, bizTypeTag, splitStatusType, offlineSplitStatusType,
+          searchOnline, resetOnline, searchOffline, resetOffline,
+          exportOnline, exportOffline, viewOrder, viewSettlement,
+          registerVisible, regForm, regReceivable, openRegister, onRegOrderChange, confirmRegister,
+          auditVisible, auditRemark, curAuditRow, openAudit, confirmAuditPass, confirmAuditReject,
+          auditLogVisible, viewAuditLog
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

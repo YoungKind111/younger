@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>订单管理</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：订单管理 */
+    .clickable-row { cursor: pointer; }
+    .amount-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .legend { font-size: 12px; color: var(--pg-text-secondary); display: inline-flex; align-items: center; gap: 6px; }
+    .rule-list { font-size: 12px; line-height: 1.9; color: var(--pg-text-secondary); }
+    /* 创建订单金额摘要条 */
+    .create-summary { padding: 10px 14px; background: #f5f7fa; border-radius: 6px; font-size: 13px; color: var(--pg-text-secondary); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .create-summary-total { margin-left: auto; font-size: 15px; font-weight: 700; color: var(--pg-primary); font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed, watch } = Vue;
+
+    SharedMenu.initPageLayout('order-manage', {
+      title: '订单管理',
+      breadcrumb: '订单管理'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">订单</span>
+            </div>
+            <div class="card-body">
+
+              <div class="filter-bar">
+                <el-select v-model="bizFilter" placeholder="业务类型" clearable style="width: 130px">
+                  <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                </el-select>
+                <el-select v-model="entityFilter" placeholder="签约主体" clearable style="width: 200px">
+                  <el-option v-for="e in entityOptions" :key="e" :label="e" :value="e"></el-option>
+                </el-select>
+                <el-select v-model="statusFilter" placeholder="订单状态" clearable style="width: 130px">
+                  <el-option v-for="s in statusOptions" :key="s" :label="s" :value="s"></el-option>
+                </el-select>
+                <el-input v-model="keyword" placeholder="订单号 / 客户 / 客户号码" clearable style="width: 220px">
+                  <template #prefix><el-icon><Search /></el-icon></template>
+                </el-input>
+                <el-button link type="primary" @click="resetFilters">重置筛选</el-button>
+                <el-button type="primary" style="margin-left: auto" @click="openCreateDialog">
+                  <el-icon style="margin-right:4px"><Plus /></el-icon>创建订单
+                </el-button>
+              </div>
+
+              <el-table :data="pagedData" style="width: 100%" row-class-name="clickable-row" @row-click="goDetail">
+                <el-table-column prop="orderNo" label="订单号" width="150" fixed="left"></el-table-column>
+                <el-table-column label="客户" width="130">
+                  <template #default="{ row }">
+                    <div>{{ row.customer }}</div>
+                    <div style="font-size:12px;color:var(--pg-text-secondary)">{{ row.customerPhone }}</div>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="entity" label="签约主体" min-width="180"></el-table-column>
+                <el-table-column prop="biz" label="业务类型" width="100">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="bizTagType(row.biz)" effect="light">{{ row.biz }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="pkg" label="产品/规格" width="150"></el-table-column>
+                <el-table-column label="服务天数" width="90" align="center">
+                  <template #default="{ row }">{{ row.days }}天</template>
+                </el-table-column>
+                <el-table-column label="订单应收" width="110" align="right">
+                  <template #default="{ row }"><span class="amount-cell" style="color: var(--pg-primary); font-weight: 600">{{ money(row.amount) }}</span></template>
+                </el-table-column>
+                <el-table-column label="待收款" width="110" align="right">
+                  <template #default="{ row }">
+                    <span class="amount-cell" :style="{ color: pendingOf(row) > 0 ? 'var(--pg-warning)' : 'var(--pg-text-secondary)' }">{{ money(pendingOf(row)) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="订单状态" width="110">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="statusType(row.status)" effect="light">{{ row.status }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="创建时间" width="150">
+                  <template #default="{ row }">{{ row.createdAt }}</template>
+                </el-table-column>
+                <el-table-column label="操作" width="80" fixed="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click.stop="goDetail(row)">查看</el-button>
+                  </template>
+                </el-table-column>
+                <template #empty>
+                  <div style="padding:24px;color:var(--pg-text-secondary)">没有符合条件的订单，试试调整筛选条件</div>
+                </template>
+              </el-table>
+
+              <div class="pagination-bar">
+                <el-pagination
+                  v-model:current-page="currentPage"
+                  :page-size="pageSize"
+                  :total="filteredData.length"
+                  layout="total, prev, pager, next"
+                  background
+                ></el-pagination>
+              </div>
+            </div>
+          </div>
+
+          <!-- 创建订单（精简版：仅商业决策字段，服务信息在详情页补全） -->
+          <el-dialog v-model="createVisible" title="创建订单" width="560px" :close-on-click-modal="false">
+            <el-form :model="createForm" label-width="100px">
+              <el-form-item label="选择客户" required>
+                <el-select v-model="createForm.customerId" placeholder="搜索客户姓名或号码" filterable style="width: 100%" @change="selectCustomer">
+                  <el-option v-for="c in customerList" :key="c.id" :label="c.name + '（' + c.phone + '）'" :value="c.id">
+                    <span>{{ c.name }}</span>
+                    <span style="float: right; color: var(--pg-text-secondary); font-size: 12px">{{ c.phone }}</span>
+                  </el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="业务类型" required>
+                <el-select v-model="createForm.biz" placeholder="选择业务类型" style="width: 200px" @change="updateEntity">
+                  <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="签约主体">
+                <el-input v-model="createForm.entity" readonly placeholder="根据客户所属部门 × 业务自动匹配"></el-input>
+                <span v-if="createForm.biz && !createForm.entity" style="color: var(--pg-danger); font-size: 12px">该部门 × 业务未配置签约主体，不能创建订单（请先在「主体配置」中配置矩阵）</span>
+              </el-form-item>
+              <el-form-item label="产品/规格" required>
+                <el-select v-model="createForm.pkg" placeholder="选择产品规格" style="width: 100%" :disabled="!createForm.biz" @change="autoFillPkgAmount">
+                  <el-option v-for="p in filteredProductOptions" :key="p.value" :label="p.label" :value="p.value">
+                    <span>{{ p.label }}</span>
+                    <span style="float: right; color: var(--pg-text-secondary); font-size: 12px">¥{{ p.price }}/天</span>
+                  </el-option>
+                </el-select>
+                <span v-if="!createForm.biz" style="color: var(--pg-text-secondary); font-size: 12px">请先选择业务类型</span>
+              </el-form-item>
+              <el-form-item label="服务天数" required>
+                <el-input-number v-model="createForm.days" :min="1" :max="365" placeholder="天数" style="width: 150px" @change="autoFillPkgAmount"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">天</span>
+              </el-form-item>
+              <el-form-item label="套餐金额" required>
+                <el-input-number v-model="createForm.pkgAmount" :min="0" :precision="0" placeholder="选产品后自动填入，可手动修改" style="width: 180px"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 12px">元（参考：{{ unitPrice }}×{{ createForm.days }}天 = {{ money(calcPkgAmount) }}）</span>
+              </el-form-item>
+              <el-form-item label="折扣率">
+                <el-input-number v-model="createForm.discount" :min="0" :max="100" :precision="1" placeholder="折扣率" style="width: 150px"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">%</span>
+              </el-form-item>
+              <el-form-item label="节假日费用">
+                <el-input-number v-model="createForm.holidayAmount" :min="0" :precision="0" placeholder="0" style="width: 150px"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">元</span>
+              </el-form-item>
+              <el-form-item label="备注">
+                <el-input v-model="createForm.remark" type="textarea" :rows="2" placeholder="其他补充说明（选填）"></el-input>
+              </el-form-item>
+            </el-form>
+            <!-- 金额摘要条 -->
+            <div class="create-summary" v-if="createForm.pkg">
+              <span>套餐 {{ money(createForm.pkgAmount) }}<span v-if="createForm.pkgAmount !== calcPkgAmount" style="color:var(--pg-warning)">（参考 {{ unitPrice }}×{{ createForm.days }}天 = {{ money(calcPkgAmount) }}）</span></span>
+              <span v-if="createForm.discount !== 100"> · 折扣 {{ createForm.discount }}% → 折后 {{ money(calcDiscountAmount) }}</span>
+              <span v-if="createForm.holidayAmount"> · 节假日 {{ money(createForm.holidayAmount) }}</span>
+              <span class="create-summary-total">应收 {{ money(calcAmount) }}</span>
+            </div>
+            <template #footer>
+              <el-button @click="createVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmCreate">创建订单</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        // 订单数据统一来自 SharedData（shared-data.js）——唯一可信源，避免各页硬编码漂移
+        const tableData = ref(SharedData.orders());
+
+        const bizOptions = SharedData.BIZ_TYPES;
+        const statusOptions = ['意向订单', '已签署未服务', '服务中', '服务完成', '已取消'];
+
+        // 创建订单相关（精简版：仅商业决策字段，服务信息在详情页补全）
+        const createVisible = ref(false);
+        const createForm = ref({
+          customerId: '',
+          customer: '',
+          customerPhone: '',
+          biz: '',
+          entity: '',
+          pkg: '',
+          days: 26,
+          pkgAmount: 0,
+          discount: 100,
+          holidayAmount: 0,
+          remark: ''
+        });
+
+        // 客户列表来自 SharedData 客户档案（常住地址等以客户档案为唯一源）
+        const customerList = ref(SharedData.customerListForOrder());
+
+        // 部门 × 业务 → 签约主体矩阵：唯一数据源在 SharedData（与主体配置页同一份）
+
+        const productOptions = ref([
+          { value: '月嫂服务 · Y3级别', label: '月嫂服务 · Y3级别', price: 500, biz: '月嫂' },
+          { value: '月嫂服务 · Y4级别', label: '月嫂服务 · Y4级别', price: 600, biz: '月嫂' },
+          { value: '月嫂服务 · S5级别', label: '月嫂服务 · S5级别', price: 533, biz: '月嫂' },
+          { value: '月嫂服务 · S6级别', label: '月嫂服务 · S6级别', price: 583, biz: '月嫂' },
+          { value: '月嫂服务 · S7级别', label: '月嫂服务 · S7级别', price: 633, biz: '月嫂' },
+          { value: '育婴师服务 · 标准级', label: '育婴师服务 · 标准级', price: 400, biz: '育婴师' },
+          { value: '育婴师服务 · 高级', label: '育婴师服务 · 高级', price: 480, biz: '育婴师' },
+          { value: '养老护工服务 · 标准级', label: '养老护工服务 · 标准级', price: 327, biz: '养老' },
+          { value: '养老护工服务 · 高级', label: '养老护工服务 · 高级', price: 400, biz: '养老' }
+        ]);
+
+        const calcPkgAmount = computed(() => {
+          const product = productOptions.value.find(p => p.value === createForm.value.pkg);
+          return product ? product.price * (createForm.value.days || 0) : 0;
+        });
+
+        // 选产品/改天数时自动填入参考金额（用户可手动覆盖）
+        const autoFillPkgAmount = () => {
+          createForm.value.pkgAmount = calcPkgAmount.value;
+        };
+
+        // 根据业务类型筛选产品
+        const filteredProductOptions = computed(() => {
+          if (!createForm.value.biz) return [];
+          return productOptions.value.filter(p => p.biz === createForm.value.biz);
+        });
+
+        const calcDiscountAmount = computed(() => {
+          const discount = createForm.value.discount || 100;
+          return Math.round((createForm.value.pkgAmount || 0) * discount / 100);
+        });
+
+        const calcAmount = computed(() => {
+          return calcDiscountAmount.value + (createForm.value.holidayAmount || 0);
+        });
+
+        // 摘要条用的产品单价
+        const unitPrice = computed(() => {
+          const product = productOptions.value.find(p => p.value === createForm.value.pkg);
+          return product ? '¥' + product.price : '';
+        });
+
+        // 选择客户
+        const selectCustomer = (id) => {
+          const customer = customerList.value.find(c => c.id === id);
+          if (customer) {
+            createForm.value.customer = customer.name;
+            createForm.value.customerPhone = customer.phone;
+            updateEntity();
+          }
+        };
+
+        // 更新签约主体
+        const updateEntity = () => {
+          const customer = customerList.value.find(c => c.id === createForm.value.customerId);
+          if (customer && createForm.value.biz) {
+            createForm.value.entity = SharedData.matchEntity(customer.dept, createForm.value.biz) || '';
+          } else {
+            createForm.value.entity = '';
+          }
+        };
+
+        const openCreateDialog = () => {
+          createForm.value = { customerId: '', customer: '', customerPhone: '', biz: '', entity: '', pkg: '', days: 26, pkgAmount: 0, discount: 100, holidayAmount: 0, remark: '' };
+          createVisible.value = true;
+        };
+
+        const confirmCreate = () => {
+          if (!createForm.value.customerId || !createForm.value.biz || !createForm.value.pkg) {
+            ElementPlus.ElMessage.warning('请填写完整信息');
+            return;
+          }
+          if (!createForm.value.entity) {
+            ElementPlus.ElMessage.warning('该客户所属销售部门 × 业务类型尚未配置签约主体，不能创建订单；请先在「主体配置」中配置矩阵');
+            return;
+          }
+
+          const now = new Date();
+          const orderNo = SharedData.nextOrderNo();
+
+          const newOrder = {
+            id: Date.now(),
+            orderNo: orderNo,
+            customerId: createForm.value.customerId,
+            customer: createForm.value.customer,
+            customerPhone: createForm.value.customerPhone,
+            entity: createForm.value.entity,
+            biz: createForm.value.biz,
+            pkg: createForm.value.pkg,
+            days: createForm.value.days,
+            pkgAmount: createForm.value.pkgAmount || calcPkgAmount.value,
+            discount: createForm.value.discount || 100,
+            holidayAmount: createForm.value.holidayAmount || 0,
+            amount: calcAmount.value,
+            paid: 0,
+            status: '意向订单',
+            createdAt: now.toLocaleString(),
+            // 服务信息在详情页「编辑服务信息」中补全
+            addrSame: '', address: '', stayHome: '', servicePeriod: '', servicePlace: '',
+            dueDate: '', twinType: '', twinOrder: '', twinA: '', twinB: '',
+            babyName: '', babyBirth: '', babyGender: '', nightSleep: '', careFocus: [], specialNeeds: [],
+            elderlyName: '', elderlyGender: '', elderlyAge: '', healthStatus: '', nursingNeeds: [], chronicDisease: [], familySupport: '',
+            suppContent: '',
+            remark: createForm.value.remark,
+            startDate: '',
+            caregiver: '', caregiverIdNo: '',
+            changes: [], cancelReason: '', cancelledBy: '', cancelledAt: '',
+            period: '',
+            contractNo: '待生成',
+            receiptNo: '待收款',
+            settleNo: '待生成',
+            payments: [], refunds: [], contracts: [], schedule: null, schedules: []
+          };
+
+          SharedData.upsertOrder(newOrder);
+          tableData.value = SharedData.orders();
+          createVisible.value = false;
+          ElementPlus.ElMessage.success('订单 ' + orderNo + ' 创建成功');
+        };
+
+        const bizFilter = ref('');
+        const entityFilter = ref('');
+        const statusFilter = ref('');
+        const keyword = ref('');
+        const currentPage = ref(1);
+        const pageSize = 10;
+
+        const entityOptions = computed(() => [...new Set(tableData.value.map(r => r.entity))]);
+
+        const filteredData = computed(() => tableData.value.filter(row => {
+          const kw = keyword.value.trim();
+          const matchKw = !kw || row.orderNo.includes(kw) || row.customer.includes(kw) || row.customerPhone?.includes(kw);
+          const matchBiz = !bizFilter.value || row.biz === bizFilter.value;
+          const matchEntity = !entityFilter.value || row.entity === entityFilter.value;
+          const matchStatus = !statusFilter.value || row.status === statusFilter.value;
+          return matchKw && matchBiz && matchEntity && matchStatus;
+        }));
+
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+
+        watch([bizFilter, entityFilter, statusFilter, keyword], () => { currentPage.value = 1; });
+
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+        const statusType = (s) => ({
+          '意向订单': 'info', '已签署未服务': 'warning', '服务中': 'primary',
+          '服务完成': 'success', '已取消': 'danger'
+        }[s] || 'info');
+        const bizTagType = (b) => ({ '月嫂': 'primary', '育婴师': 'warning', '养老': 'success' }[b] || 'info');
+
+        // 订单维度金额汇总统一走 SharedData，避免客户页/订单页各算一套
+        const receivedOf = (o) => SharedData.receivedOfOrder(o);
+        const refundedOfOrder = (o) => SharedData.refundedOfOrder(o);
+        const pendingOf = (o) => SharedData.pendingOfOrder(o);
+
+        const resetFilters = () => {
+          bizFilter.value = ''; entityFilter.value = ''; statusFilter.value = '';
+          keyword.value = ''; currentPage.value = 1;
+        };
+
+        // 订单详情已抽取为独立页面：点击行/查看按钮跳转到 order-detail.html
+        const goDetail = (row) => { location.href = 'order-detail.html#orderNo=' + encodeURIComponent(row.orderNo); };
+
+        // 页面加载时检查是否有跳转参数（?orderNo= 或 #orderNo=）：直接重定向到订单详情页
+        const checkOpenOrder = () => {
+          const params = new URLSearchParams(window.location.search);
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+          const openOrderNo = params.get('orderNo') || hashParams.get('orderNo') || localStorage.getItem('openOrderNo');
+          if (openOrderNo) {
+            localStorage.removeItem('openOrderNo');
+            window.location.href = 'order-detail.html#orderNo=' + encodeURIComponent(openOrderNo);
+          }
+        };
+        checkOpenOrder();
+
+        // 从客户列表点「创建订单」跳过来：自动打开创建弹窗并带出客户
+        const checkOpenCreateOrder = () => {
+          const raw = sessionStorage.getItem('openCreateOrderFor');
+          if (!raw) return;
+          sessionStorage.removeItem('openCreateOrderFor');
+          try {
+            const p = JSON.parse(raw);
+            openCreateDialog();
+            createForm.value.customerId = p.customerId;
+            selectCustomer(p.customerId);
+          } catch (e) {}
+        };
+        checkOpenCreateOrder();
+
+        return {
+          tableData, bizOptions, statusOptions, entityOptions,
+          bizFilter, entityFilter, statusFilter, keyword,
+          currentPage, pageSize, filteredData, pagedData,
+          money, statusType, bizTagType,
+          receivedOf, refundedOfOrder, pendingOf,
+          resetFilters, goDetail,
+          createVisible, createForm, customerList, productOptions, filteredProductOptions,
+          calcPkgAmount, calcDiscountAmount, calcAmount, unitPrice, autoFillPkgAmount,
+          selectCustomer, updateEntity, openCreateDialog, confirmCreate,
+          checkOpenOrder
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

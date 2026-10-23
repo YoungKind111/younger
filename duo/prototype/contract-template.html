@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>合同模板库</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：合同模板库 */
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .fc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .fc-meta { font-size: 12px; color: var(--pg-text-secondary); }
+    .fc-tip { font-size: 12px; color: var(--pg-text-secondary); margin-top: 10px; line-height: 1.7; }
+    .fc-key { font-family: 'Consolas', monospace; font-size: 12px; color: var(--pg-text-secondary); background: #f5f7fa; border-radius: 4px; padding: 2px 6px; display: inline-block; }
+    .fc-audit { font-size: 12px; color: var(--pg-text-secondary); background: #fafbfc; border: 1px solid var(--pg-border); border-radius: 6px; padding: 8px 12px; line-height: 1.7; }
+    .fc-audit .fa-empty { color: var(--pg-text-secondary); }
+    .dict-ro { font-size: 13px; }
+    .dict-unused { color: var(--pg-text-secondary); font-size: 12px; }
+    .dict-key-hint { font-size: 12px; color: var(--pg-text-secondary); line-height: 1.6; margin-top: 2px; }
+    /* 字段配置：固定项整行置灰，只读展示 */
+    .fc-fixed-row td { background: #fafbfc !important; color: var(--pg-text-secondary); }
+    .two-line { display: flex; flex-direction: column; gap: 2px; line-height: 1.4; }
+    .two-line .t-sub { font-size: 12px; color: var(--pg-text-secondary); }
+    .arch-rec { font-size: 12px; color: var(--pg-text-secondary); line-height: 1.7; padding: 6px 0; border-bottom: 1px solid var(--pg-border); }
+    .arch-rec:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('contract-template', {
+      title: '合同模板库',
+      breadcrumb: '合同管理 / 合同模板库'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">合同模板库
+                <span class="head-hint">模板全局共享，从 E签宝 同步；字段在字典统一定义，模板勾选引用</span>
+              </span>
+            </div>
+            <div class="card-body">
+
+              <el-tabs v-model="activeTab">
+                <el-tab-pane label="合同模板" name="templates"></el-tab-pane>
+                <el-tab-pane label="字段字典" name="dict"></el-tab-pane>
+              </el-tabs>
+
+              <!-- ===== Tab 1：合同模板 ===== -->
+              <div v-show="activeTab === 'templates'">
+                <div class="filter-bar" style="margin-bottom: 16px">
+                  <el-input v-model="keyword" placeholder="模板名称" clearable style="width: 180px">
+                    <template #prefix><el-icon><Search /></el-icon></template>
+                  </el-input>
+                  <el-select v-model="bizFilter" placeholder="关联业务" clearable style="width: 130px">
+                    <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                  </el-select>
+                  <el-button link type="primary" @click="resetFilters">重置筛选</el-button>
+                  <el-button style="margin-left: auto" @click="archiveListVisible = true">
+                    <el-icon style="margin-right:4px"><FolderOpened /></el-icon>已归档模板（{{ archivedCount }}）
+                  </el-button>
+                  <el-button type="primary" @click="syncTemplates">
+                    <el-icon style="margin-right:4px"><Refresh /></el-icon>一键同步
+                  </el-button>
+                </div>
+
+                <el-table :data="filteredTemplates" style="width: 100%">
+                  <el-table-column prop="name" label="模板名称" min-width="180"></el-table-column>
+                  <el-table-column prop="code" label="模板ID" width="160"></el-table-column>
+                  <el-table-column prop="createdAt" label="创建时间" width="150" sortable></el-table-column>
+                  <el-table-column prop="updatedAt" label="更新时间" width="150"></el-table-column>
+                  <el-table-column label="关联业务" width="140">
+                    <template #default="{ row }">
+                      <el-select
+                        v-model="row.biz"
+                        placeholder="选择业务"
+                        size="small"
+                        clearable
+                        style="width: 110px"
+                        @change="bindBiz(row)"
+                      >
+                        <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="字段数" width="180">
+                    <template #default="{ row }">
+                      <el-button link type="primary" size="small" @click="openFieldConfig(row)">{{ fieldCountText(row.code) }}</el-button>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="210" fixed="right">
+                    <template #default="{ row }">
+                      <el-button size="small" link type="primary" @click="previewTemplate(row)">预览</el-button>
+                      <el-button size="small" link type="primary" @click="downloadTemplate(row)">下载</el-button>
+                      <el-button size="small" link type="primary" @click="openFieldConfig(row)">字段配置</el-button>
+                      <el-button size="small" link type="warning" @click="archiveTemplate(row)">归档</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+
+              <!-- ===== Tab 2：字段字典 ===== -->
+              <div v-show="activeTab === 'dict'">
+                <div class="filter-bar" style="margin-bottom: 16px">
+                  <el-input v-model="dictKeyword" placeholder="字段名称 / 标识" clearable style="width: 220px">
+                    <template #prefix><el-icon><Search /></el-icon></template>
+                  </el-input>
+                  <el-select v-model="dictSourceFilter" placeholder="值来源" clearable style="width: 150px">
+                    <el-option v-for="s in dictSourceOptions" :key="s" :label="s" :value="s"></el-option>
+                  </el-select>
+                  <el-button style="margin-left: auto" type="primary" @click="openDictCreate">
+                    <el-icon style="margin-right:4px"><Plus /></el-icon>新建字段
+                  </el-button>
+                </div>
+
+                <el-table :data="filteredDict" style="width: 100%">
+                  <el-table-column prop="label" label="字段名称" width="160"></el-table-column>
+                  <el-table-column label="字段标识" width="150">
+                    <template #default="{ row }"><span class="fc-key">{{ row.key }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="控件类型" width="110">
+                    <template #default="{ row }">{{ typeText(row.type) }}</template>
+                  </el-table-column>
+                  <el-table-column label="下拉可选项" min-width="180">
+                    <template #default="{ row }">
+                      <span v-if="row.type === 'select'" style="font-size: 12px">{{ row.optionsText }}</span>
+                      <span v-else class="dict-unused">—</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="值来源" width="110">
+                    <template #default="{ row }">
+                      <el-tag v-if="!row.source" size="small" type="success" effect="light">手填</el-tag>
+                      <el-tag v-else size="small" type="info" effect="plain">{{ row.source }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="被模板引用" width="130">
+                    <template #default="{ row }">
+                      <span v-if="row.source" class="dict-unused">发起时自动带出</span>
+                      <el-tag v-else-if="usageCount(row.key) > 0" size="small" effect="light">{{ usageCount(row.key) }} 个模板</el-tag>
+                      <span v-else class="dict-unused">未引用</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="120" align="center">
+                    <template #default="{ row }">
+                      <el-button size="small" link type="primary" :disabled="!!row.source" @click="openDictEdit(row)">编辑</el-button>
+                      <el-button size="small" link type="danger" :disabled="!!row.source" @click="deleteDictField(row)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+                <div class="fc-tip">字典是 <b>E签宝 文档占位符的总登记表</b>：<b>手填</b>字段在此定义后由模板勾选引用；<b>订单/客户档案/护理人员档案/签约主体档案/系统计算</b>带出的字段仅登记（标识即占位符名），在模板字段配置里只读列出、不可勾选也不可调，发起与生成合同时自动代入。字段标识须与占位符名称一致（人工填写）；手填字段被模板引用后不可删除，改控件类型或标识需二次确认</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 字典字段 新建/编辑 弹窗 -->
+          <el-dialog v-model="dictVisible" :title="dictForm.isNew ? '新建字段' : '编辑字段'" width="480px" :close-on-click-modal="false">
+            <el-form label-width="90px">
+              <el-form-item label="字段名称" required>
+                <el-input v-model="dictForm.label" placeholder="如：预产期"></el-input>
+              </el-form-item>
+              <el-form-item label="字段标识" required>
+                <el-input v-model="dictForm.key" placeholder="按 E签宝 文档占位符填写，如：dueDate"></el-input>
+                <div class="dict-key-hint">须与 E签宝 文档模板的占位符名称一致；字母开头，仅含字母/数字/下划线；字典内唯一。修改已被引用模板的标识需二次确认，并自动同步模板引用</div>
+              </el-form-item>
+              <el-form-item label="控件类型" required>
+                <el-select v-model="dictForm.type" style="width: 100%" @change="onDictTypeChange">
+                  <el-option v-for="t in fieldTypeOptions" :key="t.value" :label="t.label" :value="t.value"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item v-if="dictForm.type === 'select'" label="下拉可选项" required>
+                <el-input v-model="dictForm.optionsText" placeholder="逗号分隔，如：单胎，双胎"></el-input>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="dictVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveDict">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 字段配置抽屉（引用字典） -->
+          <el-drawer v-model="fieldsVisible" size="1000px" :title="curTpl ? '字段配置 · ' + curTpl.name : '字段配置'">
+            <div v-if="curTpl">
+              <div class="fc-head">
+                <span class="fc-meta">模板ID {{ curTpl.code }} · 关联业务 {{ curTpl.biz || '未关联' }} · 手填 {{ editableCount }} · 固定 {{ fixedFields.length }}</span>
+                <el-button size="small" type="primary" plain @click="openPick"><el-icon style="margin-right:4px"><Plus /></el-icon>从字典添加字段</el-button>
+              </div>
+              <el-table :data="editFields" size="small" border :row-class-name="fcRowClass">
+                <el-table-column type="index" label="#" width="42"></el-table-column>
+                <el-table-column label="字段名称" width="120">
+                  <template #default="{ row }"><span class="dict-ro">{{ dictItem(row.key).label }}</span></template>
+                </el-table-column>
+                <el-table-column label="字段标识" width="110">
+                  <template #default="{ row }"><span class="fc-key">{{ row.key }}</span></template>
+                </el-table-column>
+                <el-table-column label="控件类型" width="80">
+                  <template #default="{ row }"><span class="dict-ro">{{ typeText(dictItem(row.key).type) }}</span></template>
+                </el-table-column>
+                <el-table-column label="值来源" width="100">
+                  <template #default="{ row }">
+                    <el-tag v-if="!row.fixed" size="small" type="success" effect="light">手填</el-tag>
+                    <el-tag v-else size="small" type="info" effect="plain">{{ dictItem(row.key).source }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="下拉可选项" min-width="130">
+                  <template #default="{ row }">
+                    <span v-if="dictItem(row.key).type === 'select'" style="font-size: 12px">{{ dictItem(row.key).optionsText }}</span>
+                    <span v-else class="dict-unused">—</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="提示语" min-width="150">
+                  <template #default="{ row }">
+                    <el-input v-if="!row.fixed" v-model="row.placeholder" size="small" placeholder="发起合同时展示"></el-input>
+                    <span v-else class="dict-unused">发起时自动代入</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="必填" width="62" align="center">
+                  <template #default="{ row }">
+                    <el-switch v-if="!row.fixed" v-model="row.required" size="small"></el-switch>
+                    <el-tag v-else size="small" type="info" effect="plain">自动</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="90" align="center">
+                  <template #default="{ row, $index }">
+                    <template v-if="!row.fixed">
+                      <el-button link size="small" :disabled="$index === 0 || editFields[$index - 1].fixed" title="上移" @click="moveField($index, -1)"><el-icon><ArrowUp /></el-icon></el-button>
+                      <el-button link size="small" :disabled="$index === editableCount - 1" title="下移" @click="moveField($index, 1)"><el-icon><ArrowDown /></el-icon></el-button>
+                      <el-button link type="danger" size="small" title="移出模板" @click="removeField($index)"><el-icon><Delete /></el-icon></el-button>
+                    </template>
+                    <span v-else class="dict-unused">不可调整</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <div class="fc-tip">共 {{ editFields.length }} 个字段 = 手填 {{ editableCount }}（必填 {{ editFields.filter(f => !f.fixed && f.required).length }}）+ 固定 {{ fixedFields.length }}；字段名称/标识/类型/选项来自字段字典。<b>手填字段</b>可配置引用、必填、提示语与顺序，<b>固定项</b>（订单/客户档案/护理人员档案/签约主体档案带出、系统计算）在发起与生成合同时自动代入，这里只读展示、不给关闭也不给调整；「移出」仅解除本模板引用，不删除字典字段；发起合同的流程固定项（订单、模板、签署方式）不属于正文字段，不在此列出；调整后仅影响新发起的合同</div>
+              <div class="fc-audit">最近修改：<template v-if="fieldAudit[curTpl.code]">{{ fieldAudit[curTpl.code].time }} · {{ fieldAudit[curTpl.code].operator }} · {{ fieldAudit[curTpl.code].action }}</template><span v-else class="fa-empty">暂无字段变更留痕</span></div>
+            </div>
+            <template #footer>
+              <el-button @click="fieldsVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveFields">保存字段配置</el-button>
+            </template>
+          </el-drawer>
+
+          <!-- 从字典添加字段 -->
+          <el-dialog v-model="pickVisible" title="从字段字典添加" width="640px" :close-on-click-modal="false">
+            <el-input v-model="pickKeyword" placeholder="搜索字段名称 / 标识" clearable size="small" style="width: 220px; margin-bottom: 10px">
+              <template #prefix><el-icon><Search /></el-icon></template>
+            </el-input>
+            <div class="fc-tip" style="margin: 0 0 10px">仅列出「手填」字段供本模板勾选；固定项（订单/档案带出、系统计算）已在字段配置列表里只读展示，无需也不能在此勾选</div>
+            <el-table :data="filteredPick" size="small" border row-key="key" @selection-change="onPickSel">
+              <el-table-column type="selection" width="42" :selectable="pickSelectable" reserve-selection></el-table-column>
+              <el-table-column prop="label" label="字段名称" width="150"></el-table-column>
+              <el-table-column label="字段标识" width="130">
+                <template #default="{ row }"><span class="fc-key">{{ row.key }}</span></template>
+              </el-table-column>
+              <el-table-column label="控件类型" width="100">
+                <template #default="{ row }">{{ typeText(row.type) }}</template>
+              </el-table-column>
+              <el-table-column label="下拉可选项" min-width="140">
+                <template #default="{ row }">
+                  <span v-if="row.type === 'select'" style="font-size: 12px">{{ row.optionsText }}</span>
+                  <span v-else class="dict-unused">—</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="90">
+                <template #default="{ row }">
+                  <span v-if="editFields.some(f => f.key === row.key)" class="dict-unused">已添加</span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <template #footer>
+              <el-button @click="pickVisible = false">取消</el-button>
+              <el-button type="primary" :disabled="pickSel.length === 0" @click="confirmPick">添加所选（{{ pickSel.length }}）</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 已归档模板（弹窗列表维护） -->
+          <el-dialog v-model="archiveListVisible" title="已归档模板" width="900px" top="8vh">
+            <div class="fc-tip" style="margin: 0 0 10px">归档模板不再出现在合同模板列表，也不能用于发起新合同；已发起/已签合同不受影响。在这里查看归档留痕，或恢复启用。</div>
+            <el-table :data="archivedTemplates" size="small" border>
+              <el-table-column prop="name" label="模板名称" min-width="160"></el-table-column>
+              <el-table-column prop="code" label="模板ID" width="150"></el-table-column>
+              <el-table-column prop="biz" label="关联业务" width="90"></el-table-column>
+              <el-table-column label="归档时间" width="150">
+                <template #default="{ row }">{{ row.archivedAt || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="归档人" width="90">
+                <template #default="{ row }">{{ row.archivedBy || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="归档原因" min-width="180">
+                <template #default="{ row }"><span style="font-size:12px">{{ row.archivedReason || '—' }}</span></template>
+              </el-table-column>
+              <el-table-column label="操作" width="200" align="center">
+                <template #default="{ row }">
+                  <el-button size="small" link type="primary" @click="openArchiveInfo(row)">归档信息</el-button>
+                  <el-button size="small" link type="success" @click="restoreTemplate(row)">恢复启用</el-button>
+                </template>
+              </el-table-column>
+              <template #empty>
+                <div style="padding:20px;color:var(--pg-text-secondary)">暂无已归档模板</div>
+              </template>
+            </el-table>
+            <template #footer>
+              <el-button @click="archiveListVisible = false">关闭</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 归档信息 -->
+          <el-dialog v-model="archiveInfoVisible" :title="'归档信息 · ' + (archiveInfoTpl ? archiveInfoTpl.name : '')" width="560px">
+            <template v-if="archiveInfoTpl">
+              <el-descriptions :column="1" border size="small">
+                <el-descriptions-item label="当前状态">
+                  <el-tag v-if="archiveInfoTpl.archived" size="small" type="info" effect="plain">已归档</el-tag>
+                  <el-tag v-else size="small" type="success" effect="light">启用中</el-tag>
+                </el-descriptions-item>
+                <el-descriptions-item label="归档时间">{{ archiveInfoTpl.archivedAt || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="归档操作人">{{ archiveInfoTpl.archivedBy || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="归档原因">{{ archiveInfoTpl.archivedReason || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="接替模板">{{ successorOf(archiveInfoTpl) || '暂无（同业务下没有启用中的模板）' }}</el-descriptions-item>
+                <el-descriptions-item label="已发起合同">{{ contractCountOfTpl(archiveInfoTpl) }} 份（归档只挡新发起，不影响已发起/已签合同）</el-descriptions-item>
+              </el-descriptions>
+              <div class="fc-tip" style="margin: 10px 0 4px">归档 / 恢复记录</div>
+              <div v-if="!(archiveInfoTpl.archivedHistory || []).length" class="dict-unused">暂无归档或恢复记录</div>
+              <div v-for="(h, i) in archiveInfoTpl.archivedHistory || []" :key="i" class="arch-rec">
+                {{ h.time }} · {{ h.by }} · {{ h.action }}<span v-if="h.reason">（{{ h.reason }}）</span>
+              </div>
+            </template>
+            <template #footer>
+              <el-button @click="archiveInfoVisible = false">关闭</el-button>
+              <el-button v-if="archiveInfoTpl && archiveInfoTpl.archived" type="primary" @click="restoreTemplate(archiveInfoTpl); archiveInfoVisible = false">恢复启用</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        const activeTab = ref('templates');
+
+        const templates = ref([
+          { id: 1, name: '月嫂服务三方合同', code: 'TPL-YUESAO-001', biz: '月嫂', createdAt: '2026-07-01 10:00', updatedAt: '2026-09-28 10:00', archived: false },
+          { id: 2, name: '育婴师服务三方合同', code: 'TPL-YUYING-001', biz: '育婴师', createdAt: '2026-08-15 09:00', updatedAt: '2026-09-01 11:20', archived: false },
+          { id: 3, name: '养老服务三方合同', code: 'TPL-YANGLAO-001', biz: '养老', createdAt: '2026-08-15 09:00', updatedAt: '2026-09-01 11:20', archived: false }
+        ]);
+
+        const bizOptions = ['月嫂', '育婴师', '养老'];
+
+        const keyword = ref('');
+        const bizFilter = ref('');
+
+        // 主列表只放启用中的模板；已归档的收进「已归档模板」弹窗维护
+        const filteredTemplates = computed(() => {
+          const result = templates.value.filter(t => {
+            if (t.archived) return false;
+            const matchKw = !keyword.value || t.name.includes(keyword.value);
+            const matchBiz = !bizFilter.value || t.biz === bizFilter.value;
+            return matchKw && matchBiz;
+          });
+          return result.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        });
+        const archivedTemplates = computed(() =>
+          templates.value.filter(t => t.archived).sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')))
+        );
+        const archivedCount = computed(() => archivedTemplates.value.length);
+        const archiveListVisible = ref(false);
+
+        const resetFilters = () => {
+          keyword.value = '';
+          bizFilter.value = '';
+        };
+
+        const previewTemplate = (t) => {
+          ElementPlus.ElMessage.info('预览模板 ' + t.name + '（原型演示）');
+        };
+
+        const downloadTemplate = (t) => {
+          ElementPlus.ElMessage.success('下载模板 ' + t.name + '（原型演示）');
+        };
+
+        const syncTemplates = () => {
+          ElementPlus.ElMessageBox.confirm(
+            '将从 E签宝 拉取最新合同模板，新模板默认无业务类型，需手动关联。',
+            '一键同步',
+            { confirmButtonText: '开始同步', cancelButtonText: '取消', type: 'info' }
+          ).then(() => {
+            const newId = templates.value.length + 1;
+            templates.value.push({
+              id: newId,
+              name: '新同步模板-' + newId,
+              code: 'TPL-SYNC-' + String(newId).padStart(3, '0'),
+              biz: '',
+              createdAt: new Date().toLocaleString(),
+              updatedAt: new Date().toLocaleString(),
+              archived: false
+            });
+            ElementPlus.ElMessage.success('同步完成，新增 1 个模板，请手动关联业务类型');
+          }).catch(() => {});
+        };
+
+        const bindBiz = (row) => {
+          if (row.biz) {
+            ElementPlus.ElMessage.success('模板「' + row.name + '」已关联业务：' + row.biz);
+          } else {
+            ElementPlus.ElMessage.info('已清除模板「' + row.name + '」的业务关联');
+          }
+        };
+
+        const archiveTemplate = (row) => {
+          ElementPlus.ElMessageBox.prompt(
+            '归档后该模板不能再用于发起新合同，已发起/已签合同不受影响；归档时间、操作人与原因会留痕，可随时在「归档信息」查看或恢复启用。请填写归档原因。',
+            '归档模板 ' + row.name,
+            {
+              confirmButtonText: '确定归档',
+              cancelButtonText: '取消',
+              type: 'warning',
+              inputPlaceholder: '如：E签宝侧已更新为新版本 / 字段清单收缩',
+              inputValidator: (v) => (v && v.trim().length >= 4) ? true : '请填写不少于 4 个字的归档原因'
+            }
+          ).then(({ value }) => {
+            const now = new Date().toLocaleString();
+            row.archived = true;
+            row.archivedAt = now;
+            row.archivedBy = '法务-李**';
+            row.archivedReason = value.trim();
+            row.archivedHistory = (row.archivedHistory || []).concat([{ time: now, by: row.archivedBy, action: '归档', reason: row.archivedReason }]);
+            ElementPlus.ElMessage.success('模板「' + row.name + '」已归档，可在「归档信息」查看原因与接替模板');
+          }).catch(() => {});
+        };
+
+        // 归档后的操作：查看归档信息 / 恢复启用（归档记录保留）
+        const archiveInfoVisible = ref(false);
+        const archiveInfoTpl = ref(null);
+        const openArchiveInfo = (row) => {
+          archiveInfoTpl.value = row;
+          archiveInfoVisible.value = true;
+        };
+        const restoreTemplate = (row) => {
+          ElementPlus.ElMessageBox.confirm(
+            '恢复后该模板可再次用于发起合同；归档与恢复记录都保留在「归档信息」里。确定恢复启用「' + row.name + '」吗？',
+            '恢复启用',
+            { confirmButtonText: '确定恢复', cancelButtonText: '取消', type: 'warning' }
+          ).then(() => {
+            const now = new Date().toLocaleString();
+            row.archived = false;
+            row.archivedHistory = (row.archivedHistory || []).concat([{ time: now, by: '法务-李**', action: '恢复启用', reason: '' }]);
+            ElementPlus.ElMessage.success('模板「' + row.name + '」已恢复启用');
+          }).catch(() => {});
+        };
+        // 接替模板：同业务下启用中的其他模板
+        const successorOf = (row) => {
+          if (!row) return '';
+          const next = templates.value.find(t => t.biz === row.biz && !t.archived && t.code !== row.code);
+          return next ? next.name : '';
+        };
+        // 该模板已发起的合同数（读共享合同记录）
+        const contractCountOfTpl = (row) => {
+          if (!row || typeof SharedData === 'undefined') return 0;
+          return SharedData.contracts().filter(c => c.tpl === row.name).length;
+        };
+
+        // ===== 字段治理：字典统一定义 + 模板勾选引用 =====
+        // 控件类型枚举（与发起合同动态渲染器一一对应）
+        const fieldTypeOptions = [
+          { label: '单行文本', value: 'text' },
+          { label: '多行文本', value: 'textarea' },
+          { label: '数字', value: 'number' },
+          { label: '日期', value: 'date' },
+          { label: '下拉选择', value: 'select' },
+          { label: '多选', value: 'multiselect' }
+        ];
+        const typeText = (t) => (fieldTypeOptions.find(x => x.value === t) || {}).label || t;
+
+        // 全局字段字典：对齐业务字段清单（字段.md 34 项）+ 用户增补 证件类型、费用五项大写；清单外字段一律不登记
+        const dict = ref([
+          { key: 'dueDate', label: '预产期', type: 'date', optionsText: '' },
+          { key: 'twinType', label: '胎型', type: 'select', optionsText: '单胎，双胎，三胎，多胎' },
+          { key: 'twinOrder', label: '胎次', type: 'select', optionsText: '一胎，二胎，三胎' },
+          { key: 'twinA', label: '双胎A+B套餐·A级别', type: 'select', optionsText: 'Y3，Y4，S5，S6，S7' },
+          { key: 'twinB', label: '双胎A+B套餐·B级别', type: 'select', optionsText: 'Y3，Y4，S5，S6，S7' },
+          // —— 三业务通用服务方式 ——
+          { key: 'stayHome', label: '是否住家', type: 'select', optionsText: '是，否' },
+          { key: 'servicePeriod', label: '服务时段', type: 'select', optionsText: '白班，住家，钟点，夜间陪护' },
+          { key: 'servicePlace', label: '服务场所', type: 'select', optionsText: '居家，养老院，医院' },
+          // —— 育婴师 ——
+          { key: 'babyName', label: '宝宝姓名', type: 'text', optionsText: '' },
+          { key: 'babyBirth', label: '宝宝生日', type: 'date', optionsText: '' },
+          { key: 'babyGender', label: '宝宝性别', type: 'select', optionsText: '男，女' },
+          { key: 'nightSleep', label: '夜间带睡', type: 'select', optionsText: '是，否' },
+          { key: 'careFocus', label: '照护重点', type: 'multiselect', optionsText: '喂养护理，辅食制作，早教引导，睡眠规律，大运动，精细动作，语言启蒙' },
+          { key: 'specialNeeds', label: '特殊需求', type: 'multiselect', optionsText: '早产儿，低体重儿，过敏体质，病患儿，双胞胎' },
+          // —— 养老 ——
+          { key: 'elderlyName', label: '被照护人姓名', type: 'text', optionsText: '' },
+          { key: 'elderlyGender', label: '被照护人性别', type: 'select', optionsText: '男，女' },
+          { key: 'elderlyAge', label: '被照护人年龄', type: 'number', optionsText: '' },
+          { key: 'healthStatus', label: '身体状况', type: 'select', optionsText: '自理，半失能，失能，认知症' },
+          { key: 'nursingNeeds', label: '特殊护理需求', type: 'multiselect', optionsText: '鼻饲，导尿，翻身拍背，血糖血压监测，康复训练，临终关怀' },
+          { key: 'chronicDisease', label: '慢病情况', type: 'multiselect', optionsText: '高血压，糖尿病，心脑血管疾病，阿尔茨海默病' },
+          { key: 'familySupport', label: '同住家属情况', type: 'textarea', optionsText: '' },
+          // —— 以下为带出/计算类：仅登记占位符，只读、不进模板引用 ——
+          { key: 'custName', label: '客户姓名', type: 'text', optionsText: '', source: '客户档案' },
+          { key: 'custPhone', label: '联系电话', type: 'text', optionsText: '', source: '客户档案' },
+          { key: 'idType', label: '证件类型', type: 'select', optionsText: '身份证，护照，港澳台居民居住证，香港来往大陆通行证，澳门来往大陆通行证，台湾居民来往大陆通行证，外国人永久居留证，军官证，其他', source: '客户档案' },
+          { key: 'idNumber', label: '证件号', type: 'text', optionsText: '', source: '客户档案' },
+          { key: 'partyRel', label: '与服务对象的关系', type: 'select', optionsText: '本人，配偶，父母，子女，亲属，其他', source: '客户档案' },
+          { key: 'homeAddr', label: '常住地址', type: 'text', optionsText: '', source: '客户档案' },
+          { key: 'emergName', label: '紧急联系人', type: 'text', optionsText: '', source: '客户档案' },
+          { key: 'emergRel', label: '紧急联系人关系', type: 'select', optionsText: '配偶，父母，子女，兄弟姐妹，亲属，朋友，同事，其他', source: '客户档案' },
+          { key: 'emergPhone', label: '紧急联系人电话', type: 'text', optionsText: '', source: '客户档案' },
+          { key: 'serviceDays', label: '服务天数', type: 'number', optionsText: '', source: '订单' },
+          { key: 'pkgLevel', label: '套餐订购', type: 'select', optionsText: 'Y3，Y4，S5，S6，S7', source: '订单' },
+          { key: 'serviceAddress', label: '服务地点', type: 'text', optionsText: '', source: '订单' },
+          { key: 'caregiverName', label: '丙方姓名', type: 'text', optionsText: '', source: '订单' },
+          { key: 'caregiverIdNo', label: '丙方身份证', type: 'text', optionsText: '', source: '护理人员档案' },
+          { key: 'suppContent', label: '其他补充约定', type: 'textarea', optionsText: '', source: '订单' },
+          { key: 'entName', label: '公司名称', type: 'text', optionsText: '', source: '签约主体档案' },
+          { key: 'entCreditCode', label: '信用代码', type: 'text', optionsText: '', source: '签约主体档案' },
+          { key: 'entAddress', label: '公司地址', type: 'text', optionsText: '', source: '签约主体档案' },
+          { key: 'entPhone', label: '服务电话', type: 'text', optionsText: '', source: '签约主体档案' },
+          { key: 'entAcctName', label: '收款账户名', type: 'text', optionsText: '', source: '签约主体档案' },
+          { key: 'entAcctNo', label: '银行账号', type: 'text', optionsText: '', source: '签约主体档案' },
+          { key: 'entBank', label: '开户银行', type: 'text', optionsText: '', source: '签约主体档案' },
+          { key: 'partyASignTime', label: '甲方签署时间', type: 'date', optionsText: '', source: '系统计算' },
+          { key: 'partyBSignTime', label: '乙方签署时间', type: 'date', optionsText: '', source: '系统计算' },
+          { key: 'partyCSignTime', label: '丙方签署时间', type: 'date', optionsText: '', source: '系统计算' },
+          { key: 'pkgAmount', label: '合同套餐金额', type: 'number', optionsText: '' },
+          { key: 'holidayFee', label: '节日加收金额', type: 'number', optionsText: '' },
+          { key: 'totalAmount', label: '应收总金额', type: 'number', optionsText: '' },
+          { key: 'depositFee', label: '定金', type: 'number', optionsText: '' },
+          { key: 'balanceFee', label: '尾款', type: 'number', optionsText: '' },
+          { key: 'pkgAmountCn', label: '合同套餐金额(大写)', type: 'text', optionsText: '', source: '系统计算' },
+          { key: 'holidayFeeCn', label: '节日加收金额(大写)', type: 'text', optionsText: '', source: '系统计算' },
+          { key: 'totalAmountCn', label: '应收总金额(大写)', type: 'text', optionsText: '', source: '系统计算' },
+          { key: 'depositFeeCn', label: '定金(大写)', type: 'text', optionsText: '', source: '系统计算' },
+          { key: 'balanceFeeCn', label: '尾款(大写)', type: 'text', optionsText: '', source: '系统计算' }
+        ]);
+
+        // 模板字段 = 字典引用（key）+ 模板级配置（required / 提示语 / 顺序）
+        // 月嫂三方合同覆盖字段清单全部手填占位符；育婴师/养老暂无字段清单，引用待业务提供后补充
+        const fieldDefs = ref({
+          'TPL-YUESAO-001': [
+            { key: 'dueDate', required: true, placeholder: '月嫂按预产期档期筛选' },
+            { key: 'twinType', required: true, placeholder: '本次生育胎数：单胎/双胎/三胎/多胎' },
+            { key: 'twinOrder', required: true, placeholder: '第几次生育：一胎/二胎/三胎' },
+            { key: 'twinA', required: false, placeholder: '双胎选 A+B 套餐时填 A 级别' },
+            { key: 'twinB', required: false, placeholder: '双胎选 A+B 套餐时填 B 级别' }
+          ],
+          'TPL-YUYING-001': [
+            { key: 'babyName', required: false, placeholder: '选填，上户后补填' },
+            { key: 'babyBirth', required: false, placeholder: '用于计算月龄' },
+            { key: 'babyGender', required: false, placeholder: '男 / 女' },
+            { key: 'stayHome', required: true, placeholder: '是 / 否' },
+            { key: 'servicePeriod', required: true, placeholder: '白班 / 住家 / 钟点 / 夜间陪护' },
+            { key: 'nightSleep', required: false, placeholder: '是 / 否' },
+            { key: 'careFocus', required: false, placeholder: '照护重点，可多选' },
+            { key: 'specialNeeds', required: false, placeholder: '特殊需求，可多选' }
+          ],
+          'TPL-YANGLAO-001': [
+            { key: 'elderlyName', required: false, placeholder: '选填' },
+            { key: 'elderlyGender', required: false, placeholder: '男 / 女' },
+            { key: 'elderlyAge', required: false, placeholder: '岁' },
+            { key: 'healthStatus', required: true, placeholder: '自理 / 半失能 / 失能 / 认知症' },
+            { key: 'stayHome', required: true, placeholder: '是 / 否' },
+            { key: 'servicePlace', required: false, placeholder: '居家 / 养老院 / 医院' },
+            { key: 'servicePeriod', required: true, placeholder: '白班 / 住家 / 钟点 / 夜间陪护' },
+            { key: 'nursingNeeds', required: false, placeholder: '特殊护理需求，可多选' },
+            { key: 'chronicDisease', required: false, placeholder: '慢病情况，可多选' },
+            { key: 'familySupport', required: false, placeholder: '同住家属情况' }
+          ]
+        });
+
+        const dictItem = (key) => dict.value.find(d => d.key === key) || { label: '（字段已失效）', type: 'text', optionsText: '' };
+        const usageCount = (key) =>
+          Object.values(fieldDefs.value).reduce((n, arr) => n + (arr.some(f => f.key === key) ? 1 : 0), 0);
+
+        // ===== 字段字典维护 =====
+        const dictKeyword = ref('');
+        const dictSourceFilter = ref('');
+        const dictSourceOptions = ['手填', '订单', '客户档案', '护理人员档案', '签约主体档案', '系统计算'];
+        const filteredDict = computed(() =>
+          dict.value.filter(d => {
+            const kwOk = !dictKeyword.value ||
+              d.label.includes(dictKeyword.value) ||
+              d.key.toLowerCase().includes(dictKeyword.value.toLowerCase());
+            const srcOk = !dictSourceFilter.value ||
+              (dictSourceFilter.value === '手填' ? !d.source : d.source === dictSourceFilter.value);
+            return kwOk && srcOk;
+          })
+        );
+
+        const dictVisible = ref(false);
+        const dictForm = ref({ isNew: true, key: '', label: '', type: 'text', optionsText: '', _origType: 'text', _origKey: '' });
+
+        const openDictCreate = () => {
+          dictForm.value = { isNew: true, key: '', label: '', type: 'text', optionsText: '', _origType: 'text', _origKey: '' };
+          dictVisible.value = true;
+        };
+
+        const openDictEdit = (row) => {
+          if (row.source) { ElementPlus.ElMessage.info('「' + row.label + '」为 ' + row.source + '带出字段，仅登记占位符，不可编辑'); return; }
+          dictForm.value = { isNew: false, key: row.key, label: row.label, type: row.type, optionsText: row.optionsText, _origType: row.type, _origKey: row.key };
+          dictVisible.value = true;
+        };
+
+        // 已被模板引用的字段，改控件类型需二次确认
+        const onDictTypeChange = () => {
+          const f = dictForm.value;
+          if (f.isNew || f._origType === f.type) { f._origType = f.type; return; }
+          const usage = usageCount(f.key);
+          if (usage === 0) { f._origType = f.type; return; }
+          ElementPlus.ElMessageBox.confirm(
+            '该字段已被 ' + usage + ' 个模板引用，控件类型将从「' + typeText(f._origType) + '」改为「' + typeText(f.type) + '」，历史填写数据可能无法对应。仅影响之后新发起的合同，确认继续？',
+            '变更控件类型',
+            { confirmButtonText: '确认变更', cancelButtonText: '取消', type: 'warning' }
+          ).then(() => {
+            f._origType = f.type;
+          }).catch(() => {
+            f.type = f._origType;
+          });
+        };
+
+        // 标识人工填写（须与 E签宝 占位符一致）；改标识需校验唯一 + 已引用时二次确认并级联同步模板
+        const saveDict = () => {
+          const f = dictForm.value;
+          f.label = (f.label || '').trim();
+          f.key = (f.key || '').trim();
+          if (!f.label) { ElementPlus.ElMessage.warning('请填写字段名称'); return; }
+          if (!f.key) { ElementPlus.ElMessage.warning('请填写字段标识（按 E签宝 文档占位符填写）'); return; }
+          if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(f.key)) {
+            ElementPlus.ElMessage.warning('字段标识须字母开头，仅含字母/数字/下划线，如：dueDate');
+            return;
+          }
+          if (dict.value.some(d => d.label === f.label && d.key !== f._origKey)) {
+            ElementPlus.ElMessage.warning('字段名称「' + f.label + '」在字典中已存在，请直接引用或改名');
+            return;
+          }
+          if (dict.value.some(d => d.key === f.key && d.key !== f._origKey)) {
+            ElementPlus.ElMessage.warning('字段标识「' + f.key + '」已存在，标识须唯一并与 E签宝 占位符一一对应');
+            return;
+          }
+          if (f.type === 'select' && !(f.optionsText || '').trim()) {
+            ElementPlus.ElMessage.warning('下拉选择字段需配置可选项');
+            return;
+          }
+          if (f.isNew) {
+            dict.value.push({ key: f.key, label: f.label, type: f.type, optionsText: f.optionsText.trim() });
+            dictVisible.value = false;
+            ElementPlus.ElMessage.success('字段「' + f.label + '」已加入字典（标识 ' + f.key + '）；请确认 E签宝 文档中存在同名占位符');
+            return;
+          }
+          const d = dict.value.find(x => x.key === f._origKey);
+          const applyEdit = () => {
+            d.key = f.key; d.label = f.label; d.type = f.type; d.optionsText = (f.optionsText || '').trim();
+            dictVisible.value = false;
+          };
+          if (f.key !== f._origKey) {
+            const usage = usageCount(f._origKey);
+            const rename = () => {
+              applyEdit();
+              Object.keys(fieldDefs.value).forEach(code => {
+                fieldDefs.value[code].forEach(r => { if (r.key === f._origKey) r.key = f.key; });
+              });
+              ElementPlus.ElMessage.success(
+                usage > 0
+                  ? '标识已改为「' + f.key + '」，' + usage + ' 个模板引用已同步；请在 E签宝 文档中将占位符同步改为「' + f.key + '」'
+                  : '字段标识已更新为「' + f.key + '」，请在 E签宝 文档中使用同名占位符');
+            };
+            if (usage > 0) {
+              ElementPlus.ElMessageBox.confirm(
+                '字段标识「' + f._origKey + '」将改为「' + f.key + '」：' + usage + ' 个模板的引用会自动同步；E签宝 文档模板中的占位符需手动改为「' + f.key + '」，否则新发起合同将无法代入该字段。仅影响新发起的合同，确认继续？',
+                '变更字段标识',
+                { confirmButtonText: '确认变更', cancelButtonText: '取消', type: 'warning' }
+              ).then(rename).catch(() => {});
+            } else {
+              rename();
+            }
+            return;
+          }
+          applyEdit();
+          ElementPlus.ElMessage.success('字典字段「' + d.label + '」已更新，引用它的模板将同步生效');
+        };
+
+        const deleteDictField = (row) => {
+          if (row.source) { ElementPlus.ElMessage.info('「' + row.label + '」为 ' + row.source + '带出字段，仅登记占位符，不可删除'); return; }
+          const usage = usageCount(row.key);
+          if (usage > 0) {
+            ElementPlus.ElMessage.warning('字段「' + row.label + '」已被 ' + usage + ' 个模板引用，不能删除；请先在各模板中解除引用');
+            return;
+          }
+          ElementPlus.ElMessageBox.confirm(
+            '字典中删除「' + row.label + '」不影响任何模板（当前未被引用）。确定删除吗？',
+            '删除字典字段',
+            { confirmButtonText: '确定删除', cancelButtonText: '取消', type: 'warning' }
+          ).then(() => {
+            dict.value = dict.value.filter(d => d.key !== row.key);
+            ElementPlus.ElMessage.success('字段「' + row.label + '」已从字典删除');
+          }).catch(() => {});
+        };
+
+        // ===== 模板字段配置（手填可配置 + 固定项只读展示） =====
+        const fieldsVisible = ref(false);
+        const curTpl = ref(null);
+        const editFields = ref([]);
+        // 固定项 = 字典里的带出/计算字段：每个模板都展示，但不可勾选、不可关闭、不可调整
+        const fixedFields = computed(() => dict.value.filter(d => d.source).map(d => ({ key: d.key, fixed: true, required: true, placeholder: '' })));
+        const editableCount = computed(() => editFields.value.filter(f => !f.fixed).length);
+        const fcRowClass = ({ row }) => (row.fixed ? 'fc-fixed-row' : '');
+
+        const fieldCountText = (code) => {
+          const defs = fieldDefs.value[code];
+          if (!defs || defs.length === 0) return '未配置';
+          const req = defs.filter(f => f.required).length;
+          return defs.length + ' 手填（必填' + req + '）· ' + fixedFields.value.length + ' 固定';
+        };
+
+        // 字段变更留痕（原型模拟：时间/操作人/变更摘要）
+        const fieldAudit = ref({
+          'TPL-YUESAO-001': { time: '2026-09-28 17:30', operator: '法务-李**', action: '按字段清单收缩；并入「双胎A+B套餐·A/B级别」，原含保险版模板已作废' }
+        });
+
+        const openFieldConfig = (row) => {
+          curTpl.value = row;
+          const defs = fieldDefs.value[row.code] || [];
+          editFields.value = defs.map(f => ({ ...f, fixed: false })).concat(fixedFields.value.map(f => ({ ...f })));
+          pickSel.value = [];
+          fieldsVisible.value = true;
+        };
+
+        // 从字典勾选添加
+        const pickVisible = ref(false);
+        const pickKeyword = ref('');
+        const pickSel = ref([]);
+        const filteredPick = computed(() =>
+          dict.value.filter(d => !d.source && (
+            !pickKeyword.value ||
+            d.label.includes(pickKeyword.value) ||
+            d.key.toLowerCase().includes(pickKeyword.value.toLowerCase())
+          ))
+        );
+        const pickSelectable = (row) => !editFields.value.some(f => f.key === row.key);
+        const onPickSel = (sel) => { pickSel.value = sel; };
+        const openPick = () => {
+          pickKeyword.value = '';
+          pickSel.value = [];
+          pickVisible.value = true;
+        };
+        const confirmPick = () => {
+          const firstFixed = editFields.value.findIndex(f => f.fixed);
+          const at = firstFixed === -1 ? editFields.value.length : firstFixed;
+          const additions = pickSel.value
+            .filter(d => !editFields.value.some(f => f.key === d.key))
+            .map(d => ({ key: d.key, required: false, placeholder: '', fixed: false }));
+          editFields.value.splice(at, 0, ...additions);
+          pickVisible.value = false;
+          ElementPlus.ElMessage.success('已添加 ' + additions.length + ' 个字段，保存后生效');
+        };
+
+        // 上移/下移只在手填字段之间生效，不允许跨过固定项
+        const moveField = (index, dir) => {
+          const target = index + dir;
+          const arr = editFields.value;
+          if (target < 0 || target >= arr.length) return;
+          if (arr[index].fixed || arr[target].fixed) return;
+          [arr[index], arr[target]] = [arr[target], arr[index]];
+        };
+
+        // 移出 = 解除本模板引用，字典字段保留；固定项不移出
+        const removeField = (index) => {
+          if (editFields.value[index] && editFields.value[index].fixed) return;
+          editFields.value.splice(index, 1);
+        };
+
+        const saveFields = () => {
+          const rows = editFields.value.filter(f => !f.fixed);
+          if (rows.length === 0) {
+            ElementPlus.ElMessage.warning('请至少引用一个手填字段');
+            return;
+          }
+          const bad = rows.find(f => !dict.value.some(d => d.key === f.key));
+          if (bad) {
+            ElementPlus.ElMessage.warning('字段标识「' + bad.key + '」已不在字典中，请重新勾选');
+            return;
+          }
+          const oldDefs = fieldDefs.value[curTpl.value.code] || [];
+          const added = rows.filter(f => !oldDefs.some(o => o.key === f.key)).length;
+          const removed = oldDefs.filter(o => !rows.some(f => f.key === o.key)).length;
+          let modified = 0;
+          rows.forEach(f => {
+            const o = oldDefs.find(x => x.key === f.key);
+            if (o && (o.required !== f.required || o.placeholder !== f.placeholder)) modified++;
+          });
+          const summary = [];
+          if (added) summary.push('引用' + added);
+          if (removed) summary.push('解除' + removed);
+          if (modified) summary.push('修改' + modified);
+          fieldDefs.value[curTpl.value.code] = rows.map(f => ({ key: f.key, required: !!f.required, placeholder: f.placeholder || '' }));
+          curTpl.value.updatedAt = new Date().toLocaleString();
+          fieldAudit.value[curTpl.value.code] = {
+            time: new Date().toLocaleString(),
+            operator: '法务-李**',
+            action: summary.length > 0 ? summary.join('、') + ' 个字段' : '仅调整排序'
+          };
+          fieldsVisible.value = false;
+          ElementPlus.ElMessage.success('字段配置已保存，仅对新发起的合同生效');
+        };
+
+        return {
+          activeTab, templates, bizOptions,
+          keyword, bizFilter, filteredTemplates, archivedTemplates, archivedCount, archiveListVisible, resetFilters,
+          previewTemplate, downloadTemplate, syncTemplates, bindBiz, archiveTemplate,
+          archiveInfoVisible, archiveInfoTpl, openArchiveInfo, restoreTemplate, successorOf, contractCountOfTpl,
+          fieldTypeOptions, typeText,
+          dict, fieldDefs, dictKeyword, dictSourceFilter, dictSourceOptions, filteredDict, usageCount,
+          dictVisible, dictForm, openDictCreate, openDictEdit, onDictTypeChange, saveDict, deleteDictField,
+          fieldsVisible, curTpl, editFields, fixedFields, editableCount, fcRowClass, dictItem, fieldCountText, fieldAudit,
+          openFieldConfig, moveField, removeField, saveFields,
+          pickVisible, pickKeyword, filteredPick, pickSel, pickSelectable, onPickSel, openPick, confirmPick
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

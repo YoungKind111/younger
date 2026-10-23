@@ -1,0 +1,172 @@
+/* ==================== Design Tokens ==================== */
+:root {
+  --pg-primary: #1890ff;
+  --pg-success: #52c41a;
+  --pg-warning: #faad14;
+  --pg-danger: #f5222d;
+  --pg-text: #1f2d3d;
+  --pg-text-secondary: #606266;
+  --pg-bg: #f0f2f5;
+  --pg-surface: #fff;
+  --pg-border: #e8e8e8;
+  --pg-sidebar: #001529;
+  --pg-sidebar-text: rgba(255, 255, 255, .65);
+}
+
+/* ==================== 基础 ==================== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: var(--pg-bg);
+  color: var(--pg-text);
+}
+
+/* ==================== 布局框架 ==================== */
+.app-container { display: flex; min-height: 100vh; }
+
+.app-sidebar {
+  width: 220px;
+  background: var(--pg-sidebar);
+  color: #fff;
+  position: fixed;
+  left: 0; top: 0; bottom: 0;
+  z-index: 100;
+  overflow-y: auto;
+  transition: transform .3s;
+}
+
+.app-main {
+  flex: 1;
+  margin-left: 220px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app-header {
+  height: 64px;
+  background: var(--pg-surface);
+  border-bottom: 1px solid var(--pg-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  position: sticky;
+  top: 0;
+  z-index: 99;
+}
+
+.app-content { flex: 1; padding: 24px; }
+
+/* ==================== Logo 与菜单 ==================== */
+.app-logo {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 18px;
+  font-weight: bold;
+  border-bottom: 1px solid rgba(255, 255, 255, .1);
+}
+
+.menu-group-title {
+  padding: 12px 24px 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, .4);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  color: var(--pg-sidebar-text);
+  text-decoration: none;
+  font-size: 14px;
+  transition: all .3s;
+}
+
+.menu-item:hover { color: #fff; }
+.menu-item.active { color: #fff; background: var(--pg-primary); }
+
+/* ==================== 顶部导航 ==================== */
+.header-left { display: flex; align-items: center; gap: 12px; }
+.header-title { font-size: 18px; font-weight: 600; color: var(--pg-text); }
+.header-breadcrumb { font-size: 12px; color: var(--pg-text-secondary); margin-top: 2px; }
+.header-breadcrumb a { color: var(--pg-text-secondary); text-decoration: none; }
+.header-breadcrumb a:hover { color: var(--pg-primary); }
+.header-right { display: flex; align-items: center; gap: 12px; color: var(--pg-text-secondary); }
+.header-user { font-size: 14px; }
+.menu-toggle { display: none; cursor: pointer; }
+
+/* ==================== 通用卡片与工具类 ==================== */
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.mb-2 { margin-bottom: 16px; }
+
+.stat-card { background: var(--pg-surface); border-radius: 8px; padding: 20px; }
+.stat-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.stat-title { font-size: 14px; color: var(--pg-text-secondary); }
+.stat-value { font-size: 28px; font-weight: 600; color: var(--pg-text); }
+.stat-icon {
+  width: 40px; height: 40px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 20px;
+}
+.stat-icon.blue { background: var(--pg-primary); }
+.stat-icon.green { background: var(--pg-success); }
+.stat-icon.orange { background: var(--pg-warning); }
+.stat-icon.red { background: var(--pg-danger); }
+.stat-icon.purple { background: #722ed1; }
+
+.content-card { background: var(--pg-surface); border-radius: 8px; }
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--pg-border);
+}
+.card-title { font-size: 16px; font-weight: 600; }
+.card-body { padding: 20px; }
+
+.filter-bar { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.pagination-bar { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+/* ==================== 护理人员档案共用（列表页与详情页同一套） ==================== */
+.head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+.rule-list { line-height: 1.9; font-size: 13px; }
+.ys-name { font-weight: 600; color: var(--pg-text); display: flex; align-items: center; gap: 6px; }
+.ys-sub { font-size: 12px; color: var(--pg-text-secondary); margin-top: 2px; }
+.detail-section { margin-bottom: 16px; }
+.detail-section .ds-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--pg-text); display: flex; align-items: center; }
+.form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 16px; }
+.form-grid .grid-span-2 { grid-column: span 2; }
+.form-section-title { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; color: var(--pg-text-secondary); margin: 2px 0 10px; }
+.form-section-title::after { content: ''; flex: 1; height: 1px; background: var(--pg-border); }
+.field-hint { font-size: 12px; color: var(--pg-text-secondary); margin-top: 4px; line-height: 1.5; }
+.job-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.job-tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #e6f7ff; color: #1890ff; border: 1px solid #91d5ff; }
+.profile-card { border: 1px solid var(--pg-border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.profile-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--pg-border); }
+.profile-title { font-size: 14px; font-weight: 600; color: var(--pg-text); display: flex; align-items: center; gap: 8px; }
+.profile-content { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.profile-item { display: flex; flex-direction: column; gap: 4px; }
+.profile-label { font-size: 12px; color: var(--pg-text-secondary); }
+.profile-value { font-size: 13px; color: var(--pg-text); }
+.resume-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--pg-border); }
+.resume-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--pg-text); }
+.resume-content { font-size: 13px; color: var(--pg-text-secondary); line-height: 1.8; white-space: pre-wrap; }
+.cert-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* ==================== 移动端适配 ==================== */@media (max-width: 768px) {
+  .app-sidebar { transform: translateX(-220px); }
+  .app-container.sidebar-open .app-sidebar { transform: translateX(0); }
+  .app-main { margin-left: 0; }
+  .menu-toggle { display: inline-flex; }
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .grid-3 { grid-template-columns: repeat(1, 1fr); }
+  .app-content { padding: 12px; }
+}

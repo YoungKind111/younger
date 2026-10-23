@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多主体结算后台</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：原型总览（骨架样式见 shared-styles.css，模块清单来自 shared-menu.js） */
+    .nav-group { margin-bottom: 24px; }
+    .nav-group-title { font-size: 14px; font-weight: 600; color: var(--pg-text); margin-bottom: 12px; }
+    .nav-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--pg-surface); border: 1px solid var(--pg-border); border-radius: 8px;
+      padding: 14px 16px; text-decoration: none; color: var(--pg-text); font-size: 14px;
+      transition: all .2s;
+    }
+    .nav-item:hover { border-color: var(--pg-primary); box-shadow: 0 2px 8px rgba(24, 144, 255, .12); }
+    .nav-item .el-icon { color: var(--pg-primary); }
+    @media (max-width: 768px) { .nav-grid { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    SharedMenu.initPageLayout('', { title: '原型总览' });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div v-for="group in groups" :key="group.title" class="nav-group">
+            <div class="nav-group-title">{{ group.title }}</div>
+            <div class="nav-grid">
+              <a v-for="item in group.items" :key="item.id" :href="item.url" class="nav-item">
+                <el-icon :size="18"><component :is="item.icon" /></el-icon>
+                <span>{{ item.name }}</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        return { groups: SharedMenu.MENU_CONFIG.groups };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

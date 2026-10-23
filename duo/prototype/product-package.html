@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>产品套餐</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：产品套餐 */
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .rule-list { font-size: 12px; line-height: 1.9; color: var(--pg-text-secondary); }
+    .price-cell { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--pg-text); }
+    .form-tip { font-size: 12px; color: var(--pg-text-secondary); line-height: 1.6; }
+    .dim-tag { margin-left: 4px; }
+    .ent-tag { margin: 2px 4px 2px 0; }
+    .category-tree { border-right: 1px solid var(--pg-border); padding-right: 16px; }
+    .tree-node { padding: 8px 12px; cursor: pointer; border-radius: 4px; margin-bottom: 4px; }
+    .tree-node:hover { background: var(--pg-bg-hover); }
+    .tree-node.active { background: var(--pg-primary-light); color: var(--pg-primary); }
+    .tree-node .node-title { font-weight: 500; }
+    .tree-node .node-count { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; }
+    .matrix-config { margin-top: 16px; }
+    .matrix-table { width: 100%; border-collapse: collapse; }
+    .matrix-table th, .matrix-table td { border: 1px solid var(--pg-border); padding: 8px; text-align: center; }
+    .matrix-table th { background: var(--pg-bg); font-weight: 500; }
+    .combo-section { margin-top: 16px; padding: 16px; background: var(--pg-bg); border-radius: 4px; }
+    .combo-title { font-weight: 500; margin-bottom: 12px; }
+    .combo-item { display: flex; align-items: center; margin-bottom: 8px; }
+    .combo-item .el-select { flex: 1; margin-right: 8px; }
+    .spec-range { font-weight: 600; color: var(--pg-primary); }
+    .price-range { font-size: 12px; color: var(--pg-text-secondary); }
+    .spec-config { margin-top: 16px; }
+    .spec-item { display: flex; align-items: center; margin-bottom: 12px; padding: 12px; background: var(--pg-bg); border-radius: 4px; }
+    .spec-item .el-input, .spec-item .el-input-number { margin-right: 8px; }
+    .spec-item .spec-code { width: 80px; }
+    .spec-item .spec-desc { flex: 1; }
+    .spec-item .spec-price { width: 120px; }
+    .spec-detail { margin-top: 8px; padding: 8px; background: var(--pg-bg); border-radius: 4px; font-size: 12px; }
+    .spec-detail-item { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed, watch, nextTick } = Vue;
+
+    SharedMenu.initPageLayout('product-package', {
+      title: '产品管理',
+      breadcrumb: '订单管理 / 产品管理'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">产品管理<span class="head-hint">产品全局统一，通过「主体×业务矩阵」配置各主体的产品可见性</span></span>
+              <div>
+                <el-button type="primary" size="small" @click="handleMatrixConfig">
+                  <el-icon><Setting /></el-icon> 矩阵配置
+                </el-button>
+                <el-button type="primary" size="small" @click="handleAdd">
+                  <el-icon><Plus /></el-icon> 新增产品
+                </el-button>
+              </div>
+            </div>
+            <div class="card-body">
+
+              <el-row :gutter="20">
+                <el-col :span="6">
+                  <div class="category-tree">
+                    <div class="tree-node" :class="{ active: selectedCategory === 'all' }" @click="selectCategory('all')">
+                      <span class="node-title">全部产品</span>
+                      <span class="node-count">{{ allProducts.length }}</span>
+                    </div>
+                    <div v-for="category in categoryTree" :key="category.id">
+                      <div class="tree-node" :class="{ active: selectedCategory === category.id }" @click="selectCategory(category.id)">
+                        <span class="node-title">{{ category.name }}</span>
+                        <span class="node-count">{{ category.count }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </el-col>
+                <el-col :span="18">
+                  <div class="filter-bar">
+                    <el-select v-model="typeFilter" placeholder="产品类型" clearable style="width: 130px">
+                      <el-option v-for="t in typeOptions" :key="t" :label="t" :value="t"></el-option>
+                    </el-select>
+                    <el-select v-model="bizFilter" placeholder="业务类型" clearable style="width: 130px">
+                      <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                    </el-select>
+                    <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 120px">
+                      <el-option v-for="s in statusOptions" :key="s" :label="s" :value="s"></el-option>
+                    </el-select>
+                    <el-input v-model="keyword" placeholder="产品名称" clearable style="width: 200px">
+                      <template #prefix><el-icon><Search /></el-icon></template>
+                    </el-input>
+                    <el-button link type="primary" @click="resetFilters">重置筛选</el-button>
+                  </div>
+
+                  <el-table :data="pagedData" style="width: 100%">
+                    <el-table-column prop="name" label="产品名称" min-width="150"></el-table-column>
+                    <el-table-column prop="type" label="产品类型" width="120">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="typeTagType(row.type)" effect="light">{{ row.type }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="biz" label="业务类型" width="130">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="bizTagType(row.biz)" effect="light">{{ row.biz }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="价格" width="200" align="right">
+                      <template #default="{ row }">
+                        <div v-if="row.specs && row.specs.length > 0">
+                          <el-tooltip placement="top" effect="light">
+                            <template #content>
+                              <div style="max-width: 300px;">
+                                <div v-for="spec in row.specs" :key="spec.spec" style="margin-bottom: 8px;">
+                                  <div style="font-weight: 600;">{{ spec.spec }}</div>
+                                  <div style="font-size: 12px; color: #666;">{{ money(spec.price) }}{{ row.type === '服务产品' ? '/天' : '' }} · {{ spec.description }}</div>
+                                </div>
+                              </div>
+                            </template>
+                            <div>
+                              <div class="spec-range">{{ row.specs[0].spec }}-{{ row.specs[row.specs.length-1].spec }}</div>
+                              <div class="price-range">{{ money(row.specs[0].price) }}-{{ money(row.specs[row.specs.length-1].price) }}{{ row.type === '服务产品' ? '/天' : '' }}</div>
+                            </div>
+                          </el-tooltip>
+                        </div>
+                        <span v-else class="price-cell">{{ money(row.price) }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="计费方式" width="120" align="center">
+                      <template #default="{ row }">
+                        <el-tag v-if="row.type === '服务产品'" size="small" type="info" effect="plain">按天计费</el-tag>
+                        <el-tag v-else-if="row.type === '实物商品'" size="small" type="success" effect="plain">按件销售</el-tag>
+                        <el-tag v-else-if="row.type === '押金'" size="small" type="warning" effect="plain">按次收取</el-tag>
+                        <span v-else>-</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="状态" width="90">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="statusType(row.status)" effect="light">{{ row.status }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="140" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
+                        <el-button link :type="row.status === '上架' ? 'warning' : 'success'" @click="toggleStatus(row)">
+                          {{ row.status === '上架' ? '下架' : '上架' }}
+                        </el-button>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">没有符合条件的产品，点右上角「新增产品」创建一个</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="currentPage"
+                      :page-size="pageSize"
+                      :total="filteredData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-col>
+              </el-row>
+            </div>
+          </div>
+
+          <!-- 新增/编辑产品对话框 -->
+          <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑产品' : '新增产品'" width="700px">
+            <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
+              <el-form-item label="产品类型" prop="type">
+                <el-radio-group v-model="form.type" @change="handleTypeChange">
+                  <el-radio value="服务产品">服务产品</el-radio>
+                  <el-radio value="实物商品">实物商品</el-radio>
+                  <el-radio value="押金">押金</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              
+              <el-form-item label="产品名称" prop="name">
+                <el-input v-model="form.name" placeholder="请输入产品名称"></el-input>
+              </el-form-item>
+              
+              <el-form-item label="业务类型" prop="biz">
+                <el-select v-model="form.biz" placeholder="选择业务类型" style="width:100%">
+                  <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                </el-select>
+              </el-form-item>
+              
+              <!-- 服务产品特有字段 -->
+              <template v-if="form.type === '服务产品'">
+                <el-form-item label="规格定价">
+                  <div class="spec-config">
+                    <div v-for="(spec, index) in form.specs" :key="index" class="spec-item">
+                      <el-input v-model="spec.spec" placeholder="规格" class="spec-code"></el-input>
+                      <el-input v-model="spec.description" placeholder="规格描述" class="spec-desc"></el-input>
+                      <el-input-number v-model="spec.price" :min="0" :step="10" placeholder="单价" class="spec-price"></el-input-number>
+                      <el-button link type="danger" @click="removeSpec(index)">删除</el-button>
+                    </div>
+                    <el-button size="small" @click="addSpec">添加规格</el-button>
+                  </div>
+                  <div class="form-tip">设置服务产品的规格定价，如 Y3-月子好帮手 ¥500/天</div>
+                </el-form-item>
+              </template>
+              
+              <!-- 实物商品特有字段 -->
+              <template v-if="form.type === '实物商品'">
+                <el-form-item label="规格定价">
+                  <div class="spec-config">
+                    <div v-for="(spec, index) in form.specs" :key="index" class="spec-item">
+                      <el-input v-model="spec.spec" placeholder="规格" class="spec-code"></el-input>
+                      <el-input v-model="spec.description" placeholder="规格描述" class="spec-desc"></el-input>
+                      <el-input-number v-model="spec.price" :min="0" :step="10" placeholder="单价" class="spec-price"></el-input-number>
+                      <el-button link type="danger" @click="removeSpec(index)">删除</el-button>
+                    </div>
+                    <el-button size="small" @click="addSpec">添加规格</el-button>
+                  </div>
+                  <div class="form-tip">设置实物商品的规格定价，如 标准版 ¥580</div>
+                </el-form-item>
+              </template>
+              
+              <!-- 押金特有字段 -->
+              <template v-if="form.type === '押金'">
+                <el-form-item label="规格定价">
+                  <div class="spec-config">
+                    <div v-for="(spec, index) in form.specs" :key="index" class="spec-item">
+                      <el-input v-model="spec.spec" placeholder="规格" class="spec-code"></el-input>
+                      <el-input v-model="spec.description" placeholder="规格描述" class="spec-desc"></el-input>
+                      <el-input-number v-model="spec.price" :min="0" :step="100" placeholder="单价" class="spec-price"></el-input-number>
+                      <el-button link type="danger" @click="removeSpec(index)">删除</el-button>
+                    </div>
+                    <el-button size="small" @click="addSpec">添加规格</el-button>
+                  </div>
+                  <div class="form-tip">设置押金的规格定价，如 月嫂服务押金 ¥5000</div>
+                </el-form-item>
+                
+                <el-form-item label="退还规则">
+                  <el-input v-model="form.refundRule" type="textarea" placeholder="请输入退还规则，如：服务结束后7个工作日内退还"></el-input>
+                </el-form-item>
+              </template>
+              
+              <el-form-item label="状态">
+                <el-radio-group v-model="form.status">
+                  <el-radio value="上架">上架</el-radio>
+                  <el-radio value="下架">下架</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-form>
+            <el-alert type="info" :closable="false" show-icon
+              title="产品全局统一，通过「主体×业务矩阵」配置各主体的产品可见性。"></el-alert>
+            <template #footer>
+              <el-button @click="dialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveData">{{ isEdit ? '保存修改' : '新增产品' }}</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 矩阵配置对话框 -->
+          <el-dialog v-model="matrixVisible" title="主体×业务矩阵配置" width="600px">
+            <el-alert type="info" :closable="false" show-icon style="margin-bottom:16px">
+              <template #title>配置各主体在不同业务线下的产品可见性</template>
+              <div class="rule-list">
+                <div>· 产品全局统一，通过矩阵配置控制各主体的产品可见性。</div>
+                <div>· 勾选表示该主体可以销售该业务线下的产品。</div>
+              </div>
+            </el-alert>
+            
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th>主体</th>
+                  <th v-for="biz in bizOptions" :key="biz">{{ biz }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="entity in entityList" :key="entity">
+                  <td>{{ entity }}</td>
+                  <td v-for="biz in bizOptions" :key="biz">
+                    <el-checkbox v-model="matrixConfig[entity][biz].visible">可见</el-checkbox>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            
+            <template #footer>
+              <el-button @click="matrixVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveMatrixConfig">保存配置</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        const entityList = ['上海XX家政有限公司', '深圳ZZ家政服务有限公司', '广州YY家政服务有限公司', '上海XX照护有限公司'];
+        
+        // 产品类型选项
+        const typeOptions = ['服务产品', '实物商品', '押金'];
+        
+        // 业务类型选项
+        const bizOptions = ['月嫂', '育婴师', '养老'];
+        
+        // 状态选项
+        const statusOptions = ['上架', '下架'];
+        
+        // 分类树数据
+        const categoryTree = ref([
+          {
+            id: 'service',
+            name: '服务产品',
+            count: 3
+          },
+          {
+            id: 'goods',
+            name: '实物商品',
+            count: 2
+          },
+          {
+            id: 'deposit',
+            name: '押金',
+            count: 1
+          },
+        ]);
+        
+        // 产品数据
+        const allProducts = ref([
+          // 服务产品
+          { 
+            id: 1, 
+            name: '月嫂服务', 
+            type: '服务产品', 
+            biz: '月嫂', 
+            specs: [
+              { spec: 'Y3', price: 500, description: '性价比较高型' },
+              { spec: 'Y4', price: 600, description: '催乳疼痛 哄娃能手' },
+              { spec: 'S5', price: 533, description: 'S线臻选型' },
+              { spec: 'S6', price: 583, description: 'S线高选型' },
+              { spec: 'S7', price: 633, description: 'S线尊享型' }
+            ],
+            status: '上架',
+            category: 'service-yuesao'
+          },
+          { 
+            id: 2, 
+            name: '育婴师服务', 
+            type: '服务产品', 
+            biz: '育婴师', 
+            specs: [
+              { spec: '标准级', price: 400, description: '标准育婴服务' },
+              { spec: '高级', price: 480, description: '高级育婴服务' }
+            ],
+            status: '下架',
+            category: 'service-yuying'
+          },
+          { 
+            id: 3, 
+            name: '养老护工服务', 
+            type: '服务产品', 
+            biz: '养老', 
+            specs: [
+              { spec: '标准级', price: 327, description: '标准养老照护' },
+              { spec: '高级', price: 400, description: '高级养老照护' }
+            ],
+            status: '下架',
+            category: 'service-yanglao'
+          },
+          // 实物商品
+          { 
+            id: 4, 
+            name: '待产包', 
+            type: '实物商品', 
+            biz: '月嫂', 
+            specs: [
+              { spec: '标准版', price: 580, description: '基础必备用品' },
+              { spec: '豪华版', price: 880, description: '增加品牌用品' },
+              { spec: '尊享版', price: 1280, description: '全套高端品牌' }
+            ],
+            status: '上架',
+            category: 'goods-muying'
+          },
+          { 
+            id: 5, 
+            name: '护理垫', 
+            type: '实物商品', 
+            biz: '养老', 
+            specs: [
+              { spec: '10片装', price: 120, description: '经济实惠' },
+              { spec: '20片装', price: 220, description: '家庭装' },
+              { spec: '50片装', price: 500, description: '批发装' }
+            ],
+            status: '上架',
+            category: 'goods-yanglao'
+          },
+          // 押金
+          { 
+            id: 6, 
+            name: '月嫂押金', 
+            type: '押金', 
+            biz: '月嫂', 
+            specs: [
+              { spec: '签约月嫂', price: 5000, description: '签约月嫂押金' },
+              { spec: '合作月嫂', price: 3000, description: '合作月嫂押金' }
+            ],
+            refundRule: '服务结束后7个工作日内退还',
+            status: '上架',
+            category: 'deposit-service'
+          },
+        ]);
+        
+        // 筛选条件
+        const selectedCategory = ref('all');
+        const typeFilter = ref('');
+        const bizFilter = ref('');
+        const statusFilter = ref('');
+        const keyword = ref('');
+        const currentPage = ref(1);
+        const pageSize = 10;
+        
+        // 矩阵配置
+        const matrixVisible = ref(false);
+        const matrixConfig = ref({});
+        
+        // 初始化矩阵配置
+        entityList.forEach(entity => {
+          matrixConfig.value[entity] = {};
+          bizOptions.forEach(biz => {
+            matrixConfig.value[entity][biz] = {
+              visible: true
+            };
+          });
+        });
+        
+        // 计算属性：过滤后的数据
+        const filteredData = computed(() => {
+          return allProducts.value.filter(row => {
+            // 分类筛选
+            const matchCategory = selectedCategory.value === 'all' || row.category === selectedCategory.value || 
+              (selectedCategory.value === 'service' && row.type === '服务产品') ||
+              (selectedCategory.value === 'goods' && row.type === '实物商品') ||
+              (selectedCategory.value === 'deposit' && row.type === '押金');
+            
+            // 产品类型筛选
+            const matchType = !typeFilter.value || row.type === typeFilter.value;
+            
+            // 业务类型筛选
+            const matchBiz = !bizFilter.value || row.biz === bizFilter.value;
+            
+            // 状态筛选
+            const matchStatus = !statusFilter.value || row.status === statusFilter.value;
+            
+            // 关键词筛选
+            const kw = keyword.value.trim();
+            const matchKw = !kw || row.name.includes(kw);
+            
+            return matchCategory && matchType && matchBiz && matchStatus && matchKw;
+          });
+        });
+        
+        // 计算属性：分页数据
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+        
+        // 监听筛选条件变化，重置页码
+        watch([selectedCategory, typeFilter, bizFilter, statusFilter, keyword], () => {
+          currentPage.value = 1;
+        });
+        
+        // 格式化金额
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+        
+        // 产品类型标签样式
+        const typeTagType = (type) => {
+          const map = {
+            '服务产品': 'primary',
+            '实物商品': 'success',
+            '押金': 'warning'
+          };
+          return map[type] || 'info';
+        };
+        
+        // 业务类型标签样式
+        const bizTagType = (b) => ({ '月嫂': 'primary', '育婴师': 'warning', '养老': 'success' }[b] || 'info');
+        
+        // 状态标签样式
+        const statusType = (s) => ({ '上架': 'success', '下架': 'info' }[s] || 'info');
+        
+        // 判断是否通用
+        const isUniversal = (row) => true; // All products visible to all entities by default
+        
+        // 选择分类
+        const selectCategory = (categoryId) => {
+          selectedCategory.value = categoryId;
+        };
+        
+        // 新增/编辑对话框
+        const dialogVisible = ref(false);
+        const isEdit = ref(false);
+        const editingId = ref(null);
+        const formRef = ref(null);
+        const form = ref({
+          name: '',
+          type: '服务产品',
+          biz: '月嫂',
+          specs: [
+            { spec: '', price: 0, description: '' }
+          ],
+          refundRule: '',
+          status: '上架'
+        });
+        
+        // 表单验证规则
+        const rules = {
+          name: [{ required: true, message: '请输入产品名称', trigger: 'blur' }],
+          type: [{ required: true, message: '请选择产品类型', trigger: 'change' }],
+          biz: [{ required: true, message: '请选择业务类型', trigger: 'change' }]
+        };
+        
+        // 清除表单验证
+        const clearFormValidate = () => {
+          nextTick(() => {
+            if (formRef.value) formRef.value.clearValidate();
+          });
+        };
+        
+        // 处理产品类型变化
+        const handleTypeChange = () => {
+          // 重置类型特有字段
+          if (form.value.type === '服务产品') {
+            form.value.specs = [
+              { spec: '', price: 0, description: '' }
+            ];
+          } else if (form.value.type === '实物商品') {
+            form.value.specs = [
+              { spec: '', price: 0, description: '' }
+            ];
+          } else if (form.value.type === '押金') {
+            form.value.specs = [
+              { spec: '', price: 0, description: '' }
+            ];
+            form.value.refundRule = '';
+          }
+        };
+        
+        // 添加规格
+        const addSpec = () => {
+          form.value.specs.push({ spec: '', price: 0, description: '' });
+        };
+        
+        // 删除规格
+        const removeSpec = (index) => {
+          if (form.value.specs.length > 1) {
+            form.value.specs.splice(index, 1);
+          } else {
+            ElementPlus.ElMessage.warning('至少保留一个规格');
+          }
+        };
+        
+        // 新增产品
+        const handleAdd = () => {
+          isEdit.value = false;
+          editingId.value = null;
+          form.value = {
+            name: '',
+            type: '服务产品',
+            biz: '月嫂',
+            specs: [
+              { spec: '', price: 0, description: '' }
+            ],
+            refundRule: '',
+            status: '上架'
+          };
+          dialogVisible.value = true;
+          clearFormValidate();
+        };
+        
+        // 编辑产品
+        const handleEdit = (row) => {
+          isEdit.value = true;
+          editingId.value = row.id;
+          form.value = {
+            name: row.name,
+            type: row.type,
+            biz: row.biz,
+            specs: row.specs ? [...row.specs] : [
+              { spec: '', price: 0, description: '' }
+            ],
+            refundRule: row.refundRule || '',
+            status: row.status
+          };
+          dialogVisible.value = true;
+          clearFormValidate();
+        };
+        
+        // 保存产品
+        const saveData = () => {
+          formRef.value.validate((valid) => {
+            if (!valid) return;
+            
+            const payload = {
+              name: form.value.name,
+              type: form.value.type,
+              biz: form.value.biz,
+              status: form.value.status
+            };
+            
+            // 根据产品类型添加特有字段
+            if (form.value.type === '服务产品') {
+              payload.specs = [...form.value.specs];
+            } else if (form.value.type === '实物商品') {
+              payload.specs = [...form.value.specs];
+            } else if (form.value.type === '押金') {
+              payload.specs = [...form.value.specs];
+              payload.refundRule = form.value.refundRule;
+            }
+            
+            if (isEdit.value) {
+              const idx = allProducts.value.findIndex(p => p.id === editingId.value);
+              if (idx > -1) allProducts.value[idx] = { ...allProducts.value[idx], ...payload };
+              ElementPlus.ElMessage.success('产品「' + payload.name + '」已保存');
+            } else {
+              const newId = Math.max(0, ...allProducts.value.map(p => p.id)) + 1;
+              allProducts.value.unshift({ id: newId, ...payload });
+              ElementPlus.ElMessage.success('产品「' + payload.name + '」已新增');
+            }
+            
+            dialogVisible.value = false;
+          });
+        };
+        
+        // 切换产品状态
+        const toggleStatus = (row) => {
+          const next = row.status === '上架' ? '下架' : '上架';
+          const target = allProducts.value.find(p => p.id === row.id);
+          if (target) target.status = next;
+          ElementPlus.ElMessage.success('产品「' + row.name + '」已' + next);
+        };
+        
+        // 重置筛选
+        const resetFilters = () => {
+          selectedCategory.value = 'all';
+          typeFilter.value = '';
+          bizFilter.value = '';
+          statusFilter.value = '';
+          keyword.value = '';
+          currentPage.value = 1;
+        };
+        
+        // 打开矩阵配置
+        const handleMatrixConfig = () => {
+          matrixVisible.value = true;
+        };
+        
+        // 保存矩阵配置
+        const saveMatrixConfig = () => {
+          // 这里可以保存矩阵配置到后端
+          ElementPlus.ElMessage.success('矩阵配置已保存');
+          matrixVisible.value = false;
+        };
+        
+        return {
+          entityList,
+          typeOptions,
+          bizOptions,
+          statusOptions,
+          categoryTree,
+          allProducts,
+          selectedCategory,
+          typeFilter,
+          bizFilter,
+          statusFilter,
+          keyword,
+          currentPage,
+          pageSize,
+          filteredData,
+          pagedData,
+          matrixVisible,
+          matrixConfig,
+          money,
+          typeTagType,
+          bizTagType,
+          statusType,
+          isUniversal,
+          selectCategory,
+          dialogVisible,
+          isEdit,
+          formRef,
+          form,
+          rules,
+          handleTypeChange,
+          addSpec,
+          removeSpec,
+          handleAdd,
+          handleEdit,
+          saveData,
+          toggleStatus,
+          resetFilters,
+          handleMatrixConfig,
+          saveMatrixConfig
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

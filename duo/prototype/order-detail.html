@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>订单详情</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：订单详情（从 order-manage.html 抽屉提取） */
+    .amount-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .detail-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+    .detail-no { font-size: 24px; font-weight: 700; color: var(--pg-text); }
+    .detail-sub { font-size: 13px; color: var(--pg-text-secondary); margin-top: 8px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .detail-tag { display: inline-flex; align-items: center; gap: 4px; }
+    /* 已取消：终态信息置顶，避免埋在概览底部 */
+    .cancel-banner { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin: 12px 0 14px; border-radius: 6px; background: #fff1f0; border: 1px solid #ffccc7; color: #cf1322; font-size: 13px; }
+    /* Tab 内工具条：统计在左、动作在右 */
+    .tab-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .tab-toolbar .spacer { flex: 1; }
+    .tab-toolbar .muted { font-size: 12px; color: var(--pg-text-secondary); }
+    /* 取消订单：维护类动作沉到概览底部，和身份区隔开 */
+    .danger-zone { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding: 12px 14px; border: 1px solid #ffccc7; border-radius: 6px; background: #fff8f7; }
+    .danger-zone .dz-title { font-size: 13px; font-weight: 600; color: var(--pg-text); }
+    .danger-zone .dz-text { font-size: 12px; color: var(--pg-text-secondary); margin-top: 2px; }
+    /* 产品与金额编辑摘要条 */
+    .amount-edit-summary { padding: 10px 14px; background: #f5f7fa; border-radius: 6px; font-size: 13px; color: var(--pg-text-secondary); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .amount-edit-total { margin-left: auto; font-size: 15px; font-weight: 700; color: var(--pg-primary); font-variant-numeric: tabular-nums; }
+    .danger-zone .el-button { margin-left: auto; }
+    /* 变更记录：一条保存一行，前后值按字段拆开 */
+    .change-item { padding: 10px 0; border-bottom: 1px solid var(--pg-border); font-size: 13px; }
+    .change-item:last-child { border-bottom: none; }
+    .ch-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .ch-time { font-size: 12px; color: var(--pg-text-secondary); }
+    .ch-row { display: flex; align-items: baseline; gap: 6px; padding: 3px 0 3px 2px; font-size: 12px; }
+    .ch-label { min-width: 84px; color: var(--pg-text-secondary); }
+    .ch-before { color: var(--pg-text-secondary); text-decoration: line-through; }
+    .ch-arrow { color: var(--pg-text-secondary); }
+    .ch-after { color: var(--pg-text); font-weight: 500; }
+    .ch-foot { font-size: 12px; color: var(--pg-text-secondary); margin-top: 6px; }
+    /* 收款码弹窗 */
+    .qrcode-area { text-align: center; padding: 12px 0 4px; }
+    .qrcode-placeholder { width: 180px; height: 180px; border: 1px dashed var(--pg-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; background: var(--pg-bg); }
+    /* 详情常驻金额条：不随 Tab 切换而消失 */
+    .order-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    .order-kpis .kpi { border: 1px solid var(--pg-border); border-radius: 6px; padding: 8px 10px; background: var(--pg-bg); }
+    .order-kpis .kpi .k { display: block; font-size: 12px; color: var(--pg-text-secondary); }
+    .order-kpis .kpi .v { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .order-kpis .kpi .v.primary { color: var(--pg-primary); }
+    .order-kpis .kpi .v.success { color: var(--pg-success); }
+    .order-kpis .kpi .v.danger { color: var(--pg-danger); }
+    .order-kpis .kpi .v.warning { color: var(--pg-warning); }
+    .detail-tabs { margin-top: 2px; }
+    .pr-meta { color: var(--pg-text-secondary); font-size: 12px; }
+    /* 退款挂在对应收款下面 */
+    .refund-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--pg-border); }
+    .refund-line .rf-amount { color: var(--pg-danger); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .refund-line .rf-meta { color: var(--pg-text-secondary); font-size: 12px; }
+    /* 收款记录 */
+    .payment-record { padding: 10px 0; border-bottom: 1px solid var(--pg-border); font-size: 13px; }
+    .payment-record:last-child { border-bottom: none; }
+    .payment-record .pr-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .payment-record .pr-amount { font-weight: 600; color: var(--pg-primary); }
+    /* 合同卡片 */
+    .contract-card { border: 1px solid var(--pg-border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+    .contract-card .cc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .contract-card .cc-no { font-weight: 600; }
+    .contract-card .cc-info { font-size: 12px; color: var(--pg-text-secondary); }
+    /* 护理与排期 */
+    .schedule-card { border: 1px solid var(--pg-border); border-radius: 8px; padding: 16px; margin-bottom: 12px; background: var(--pg-bg); }
+    .schedule-card.active { border-color: #adc6ff; }
+    .schedule-card .sc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .schedule-card .sc-title { font-size: 14px; font-weight: 600; color: var(--pg-text); display: flex; align-items: center; }
+    .sc-tags { font-size: 12px; font-weight: 400; color: var(--pg-text-secondary); margin-left: 6px; }
+    .sc-head-right { display: flex; align-items: center; gap: 8px; }
+    .sc-current { font-size: 12px; color: var(--pg-primary); border: 1px solid var(--pg-primary); border-radius: 4px; padding: 1px 6px; }
+    /* 字段行：标签左、值右、编辑按钮跟随 */
+    .sc-body { display: flex; flex-direction: column; gap: 8px; }
+    .sc-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .sc-row .sc-label { min-width: 80px; color: var(--pg-text-secondary); }
+    .sc-row .sc-val { flex: 1; color: var(--pg-text); font-weight: 500; }
+    .sc-row .sc-val.empty { color: var(--pg-text-secondary); font-weight: 400; }
+    .sc-note { font-size: 12px; color: var(--pg-text-secondary); margin-top: 8px; }
+    .pending-card { background: #fff7e6; border-color: #ffd591; }
+    .pending-card .sc-note { margin-bottom: 12px; }
+    /* 响应式 */
+    @media (max-width: 768px) {
+      .detail-head { flex-direction: column; }
+      .order-kpis { grid-template-columns: repeat(2, 1fr); }
+      .schedule-info { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+  <script src="schedule-data-center.js"></script>
+  <script src="schedule-seed.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('order-manage', {
+      title: '订单详情',
+      breadcrumb: '<a href="order-manage.html">订单管理</a> / <a href="order-manage.html">订单</a> / 详情'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <!-- 空态：订单号未找到 -->
+          <div v-if="isEmpty" class="content-card mb-2">
+            <div class="card-body">
+              <el-empty description="未找到该订单（订单号不存在或已删除）">
+                <div style="color:var(--pg-text-secondary);font-size:13px;margin-bottom:16px">订单号：{{ emptyOrderNo || '（未指定）' }}</div>
+                <el-button type="primary" @click="backToList"><el-icon><ArrowLeft /></el-icon> 返回订单列表</el-button>
+              </el-empty>
+            </div>
+          </div>
+
+          <template v-else>
+          <!-- 头部卡片 -->
+          <div class="content-card mb-2">
+            <div class="card-body">
+              <div class="detail-head">
+                <div style="flex:1">
+                  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                    <span class="detail-no">{{ cur.orderNo }}</span>
+                    <el-tag :type="statusType(cur.status)" effect="light">{{ cur.status }}</el-tag>
+                    <el-tag size="small" :type="bizTagType(cur.biz)" effect="light">{{ cur.biz }}</el-tag>
+                  </div>
+                  <div class="detail-sub">
+                    <span class="detail-tag"><el-icon><User /></el-icon>{{ cur.customer }}<span v-if="cur.customerPhone"> · {{ cur.customerPhone }}</span></span>
+                    <span class="detail-tag"><el-icon><OfficeBuilding /></el-icon>{{ cur.entity }}</span>
+                    <span class="detail-tag"><el-icon><Goods /></el-icon>{{ cur.pkg }}</span>
+                    <span class="detail-tag"><el-icon><Calendar /></el-icon>服务 {{ cur.days }} 天</span>
+                    <span class="detail-tag"><el-icon><Clock /></el-icon>创建于 {{ cur.createdAt }}</span>
+                  </div>
+                </div>
+                <div style="text-align:right">
+                  <el-button size="small" @click="backToList"><el-icon><ArrowLeft /></el-icon> 返回列表</el-button>
+                </div>
+              </div>
+
+              <div v-if="cur.status === '已取消'" class="cancel-banner">
+                <el-icon><WarningFilled /></el-icon>
+                <span>订单已取消 · {{ cur.cancelReason || '未填原因' }} · {{ cur.cancelledBy || '—' }} · {{ cur.cancelledAt || '—' }}</span>
+              </div>
+
+              <div class="order-kpis" style="margin-top:14px;margin-bottom:0">
+                <div class="kpi"><span class="k">订单应收</span><span class="v primary">{{ money(cur.amount) }}</span></div>
+                <div class="kpi"><span class="k">已收款</span><span class="v success">{{ money(receivedOf(cur)) }}</span></div>
+                <div class="kpi"><span class="k">已退款</span><span class="v danger">{{ money(refundedOfOrder(cur)) }}</span></div>
+                <div class="kpi"><span class="k">待收款</span><span class="v warning">{{ money(pendingOf(cur)) }}</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 详情 Tabs -->
+          <div class="content-card mb-2">
+            <div class="card-body">
+              <el-tabs v-model="detailTab" class="detail-tabs">
+                <el-tab-pane label="概览" name="overview">
+              <div class="detail-section">
+                <div class="ds-title">基本信息</div>
+                <el-descriptions :column="2" border size="small">
+                  <el-descriptions-item label="客户">
+                    <el-link type="primary" @click="goCustomer">{{ cur.customer }}</el-link>
+                    <span v-if="curCustomer && curCustomer.code" style="margin-left:6px;color:var(--pg-text-secondary);font-size:12px">{{ curCustomer.code }}</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="客户号码">{{ cur.customerPhone }}</el-descriptions-item>
+                  <el-descriptions-item label="签约主体">{{ cur.entity }}</el-descriptions-item>
+                  <el-descriptions-item label="业务类型">
+                    <el-tag size="small" :type="bizTagType(cur.biz)" effect="light">{{ cur.biz }}</el-tag>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="创建时间">{{ cur.createdAt }}</el-descriptions-item>
+                  <el-descriptions-item label="结算单">
+                    <template v-if="cur.settleNo && cur.settleNo !== '待生成'">
+                      <el-link type="primary" @click="goSettlement(cur.settleNo)">{{ cur.settleNo }}</el-link>
+                    </template>
+                    <span v-else style="color:var(--pg-text-secondary)">待生成（收到首笔易宝收款后生成）</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="合同首签时间">{{ cur.firstSignAt || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="备注" :span="2">{{ cur.remark || '—' }}</el-descriptions-item>
+                </el-descriptions>
+              </div>
+
+              <div class="detail-section">
+                <div class="ds-title" style="display:flex;align-items:center">
+                  <span>产品与金额</span>
+                  <el-button v-if="cur.status === '意向订单'" link type="primary" size="small" style="margin-left:auto" @click="openAmountEdit">编辑</el-button>
+                  <el-button v-else-if="!['服务完成','已取消'].includes(cur.status)" link type="warning" size="small" style="margin-left:auto" @click="requestAmountChange">发起变更审批</el-button>
+                </div>
+                <el-descriptions :column="2" border size="small">
+                  <el-descriptions-item label="产品/规格" :span="2">{{ cur.pkg }}</el-descriptions-item>
+                  <el-descriptions-item label="服务天数">{{ cur.days }}天</el-descriptions-item>
+                  <el-descriptions-item label="套餐金额"><span class="amount-cell">{{ money(cur.pkgAmount) }}</span></el-descriptions-item>
+                  <el-descriptions-item label="折扣率">{{ (cur.discount || 100) }}%</el-descriptions-item>
+                  <el-descriptions-item label="折后金额"><span class="amount-cell">{{ money(discountedAmount(cur)) }}</span></el-descriptions-item>
+                  <el-descriptions-item label="节假日费用" :span="2"><span class="amount-cell">{{ money(cur.holidayAmount) }}</span></el-descriptions-item>
+                </el-descriptions>
+              </div>
+
+              <div class="detail-section">
+                <div class="ds-title" style="display:flex;align-items:center">
+                  <span>服务信息</span>
+                  <el-button v-if="cur.status !== '服务完成' && cur.status !== '已取消'" link type="primary" size="small" style="margin-left:auto" @click="openPregEdit">编辑</el-button>
+                </div>
+                <el-descriptions :column="2" border size="small">
+                  <el-descriptions-item label="是否住家">{{ cur.stayHome || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="服务时段">{{ cur.servicePeriod || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="服务场所">{{ cur.servicePlace || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="上户日期">{{ cur.startDate || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="首次上户时间">{{ cur.firstServiceTime || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="最后下户时间">{{ cur.lastOffTime || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="服务周期" :span="2">{{ servicePeriod(cur) }}</el-descriptions-item>
+                  <el-descriptions-item label="服务地址" :span="2">{{ cur.address || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="补充约定" :span="2">{{ cur.suppContent || '—' }}</el-descriptions-item>
+                </el-descriptions>
+              </div>
+
+              <div class="detail-section">
+                <div class="ds-title">{{ cur.biz }}专属信息</div>
+                <el-descriptions :column="2" border size="small">
+                  <template v-if="cur.biz === '月嫂'">
+                    <el-descriptions-item label="预产期">{{ cur.dueDate || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="胎型">{{ cur.twinType || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="胎次">{{ cur.twinOrder || '—' }}</el-descriptions-item>
+                    <el-descriptions-item v-if="cur.twinType === '双胎'" label="双胎A+B级别">{{ (cur.twinA || '—') + ' + ' + (cur.twinB || '—') }}</el-descriptions-item>
+                    <el-descriptions-item v-if="cur.babyName || cur.babyBirth || cur.babyGender" label="宝宝信息" :span="2">
+                      {{ [cur.babyName, cur.babyBirth, cur.babyGender].filter(Boolean).join(' · ') }}
+                    </el-descriptions-item>
+                  </template>
+
+                  <template v-if="cur.biz === '育婴师'">
+                    <el-descriptions-item v-if="cur.babyName || cur.babyBirth || cur.babyGender" label="宝宝信息" :span="2">
+                      {{ [cur.babyName, cur.babyBirth, cur.babyGender].filter(Boolean).join(' · ') }}
+                    </el-descriptions-item>
+                    <el-descriptions-item label="是否夜间带睡">{{ cur.nightSleep || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="照护重点" :span="2">{{ (cur.careFocus || []).join('、') || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="特殊需求" :span="2">{{ (cur.specialNeeds || []).join('、') || '—' }}</el-descriptions-item>
+                  </template>
+
+                  <template v-if="cur.biz === '养老'">
+                    <el-descriptions-item label="被照护人姓名">{{ cur.elderlyName || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="被照护人性别">{{ cur.elderlyGender || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="被照护人年龄">{{ cur.elderlyAge || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="身体状况">{{ cur.healthStatus || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="特殊护理需求" :span="2">{{ (cur.nursingNeeds || []).join('、') || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="慢病情况" :span="2">{{ (cur.chronicDisease || []).join('、') || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="同住家属情况" :span="2">{{ cur.familySupport || '—' }}</el-descriptions-item>
+                  </template>
+                </el-descriptions>
+              </div>
+
+              <div v-if="canCancel" class="danger-zone">
+                <div>
+                  <div class="dz-title">取消订单</div>
+                  <div class="dz-text">取消后订单进入终态，已锁档期同步释放，操作写入变更记录。</div>
+                </div>
+                <el-button type="danger" plain size="small" @click="cancelOrder">取消订单</el-button>
+              </div>
+                </el-tab-pane>
+
+                <el-tab-pane :label="'护理人员与排期（' + scheduleList.length + '）'" name="schedule">
+                  <div v-if="!scheduleList.length && cur.status === '意向订单'" class="schedule-card pending-card">
+                    <div class="sc-head">
+                      <span class="sc-title">排期信息</span>
+                      <el-tag type="warning" size="small">待锁档</el-tag>
+                    </div>
+                    <div class="sc-note">尚未关联护理人员档期</div>
+                    <el-button type="primary" size="small" @click="goToSchedule">
+                      <el-icon style="margin-right: 4px"><Calendar /></el-icon>前往排期表锁档
+                    </el-button>
+                  </div>
+                  <div v-else-if="!scheduleList.length" style="color:var(--pg-text-secondary);font-size:13px">尚未关联护理人员档期</div>
+
+                  <div v-for="s in scheduleList" :key="s.id" class="schedule-card" :class="{ active: s.isActive && s.status !== 'locked' }">
+                    <div class="sc-head">
+                      <span class="sc-title">
+                        {{ s.staffName }}<span class="sc-tags">（{{ scheduleTagsText(s) }}）</span>
+                        <el-tag size="small" :type="scheduleTagType(s.status)" effect="light" style="margin-left:6px">{{ scheduleStatusText[s.status] }}</el-tag>
+                        <span v-if="s.isActive && s.status !== 'locked'" class="sc-current" style="margin-left:6px">当前</span>
+                      </span>
+                      <div class="sc-head-right">
+                        <template v-if="cur.status !== '已取消'">
+                          <el-button v-if="!s.startServiceTime" type="primary" size="small" @click="confirmStart(s)">确认上户</el-button>
+                          <el-button v-else-if="!s.completeTime" type="primary" size="small" @click="confirmEnd(s)">确认下户</el-button>
+                        </template>
+                        <el-button size="small" @click="openLeave(s)">请假</el-button>
+                      </div>
+                    </div>
+                    <div class="sc-body">
+                      <div class="sc-row"><span class="sc-label">档期</span><span class="sc-val">{{ s.period }} · {{ s.days }} 天</span></div>
+                      <div class="sc-row">
+                        <span class="sc-label">上户时间</span>
+                        <span class="sc-val" :class="{ empty: !s.startServiceTime }">{{ s.startServiceTime || '<无>' }}</span>
+                        <el-button v-if="s.startServiceTime" link type="primary" size="small" @click="openEditStart(s)">编辑</el-button>
+                      </div>
+                      <div class="sc-row">
+                        <span class="sc-label">下户时间</span>
+                        <span class="sc-val" :class="{ empty: !s.completeTime }">{{ s.completeTime || '<无>' }}</span>
+                        <el-button v-if="s.completeTime" link type="primary" size="small" @click="openEditEnd(s)">编辑</el-button>
+                      </div>
+                      <div class="sc-row">
+                        <span class="sc-label">请假时间</span>
+                        <span class="sc-val" :class="{ empty: !s.leaveStart }">{{ leaveText(s) }}</span>
+                        <el-button v-if="s.leaveStart" link type="primary" size="small" @click="openLeave(s)">编辑</el-button>
+                      </div>
+                      <div class="sc-row" v-if="segDepositApplicable(s)">
+                        <span class="sc-label">合作押金（500）</span>
+                        <span class="sc-val">
+                          <el-tag size="small" :type="depositType(s.depositStatus)" effect="light" :disable-transitions="true">{{ s.depositStatus || '未交' }}</el-tag>
+                          <span style="margin-left:6px;color:var(--pg-text-secondary);font-size:12px">上户前交、下户即退</span>
+                        </span>
+                        <el-button link type="primary" size="small" @click="openDeposit(s)">更新</el-button>
+                      </div>
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="护理日志" name="carelog">
+                  <el-empty description="暂无护理日志" :image-size="80"></el-empty>
+                </el-tab-pane>
+
+                <el-tab-pane :label="'工资单（' + orderSalaries.length + '）'" name="salary">
+                  <div v-if="!orderSalaries.length" style="color:var(--pg-text-secondary);font-size:13px">暂无关联工资单</div>
+                  <el-table v-else :data="orderSalaries" size="small" style="width:100%">
+                    <el-table-column prop="code" label="工资单号" width="140">
+                      <template #default="{ row }"><span style="color:var(--pg-primary)">{{ row.code }}</span></template>
+                    </el-table-column>
+                    <el-table-column prop="staffName" label="护理人员" width="100"></el-table-column>
+                    <el-table-column prop="job" label="岗位" width="80"></el-table-column>
+                    <el-table-column prop="employment" label="用工模式" width="90">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.employment==='劳务合作' ? 'warning' : 'info'" effect="plain">{{ row.employment }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="month" label="薪资月份" width="100"></el-table-column>
+                    <el-table-column prop="days" label="计薪天数" width="90" align="right">
+                      <template #default="{ row }">{{ row.days }} 天</template>
+                    </el-table-column>
+                    <el-table-column label="实发金额" width="110" align="right">
+                      <template #default="{ row }"><span class="amount-cell">{{ money(row.actualAmount) }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="审批状态" width="90">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.status==='settled' ? 'success' : 'warning'" effect="light">{{ row.status==='settled' ? '已通过' : '审批中' }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="分账状态" width="90">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.splitStatus==='已分账' ? 'success' : row.splitStatus==='不参与分账' ? 'info' : 'warning'" effect="light">{{ row.splitStatus }}</el-tag>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                </el-tab-pane>
+
+                <el-tab-pane :label="'收款退款（' + payCount + '）'" name="money">
+                  <div class="tab-toolbar">
+                    <span class="muted">收款 {{ (cur.payments || []).length }} 笔 · 退款 {{ (cur.refunds || []).length }} 笔</span>
+                    <span class="spacer"></span>
+                    <template v-if="cur.status !== '已取消'">
+                      <el-button size="small" :disabled="pendingOf(cur) <= 0" @click="openPayQr">生成收款码</el-button>
+                      <el-button v-if="(cur.payments || []).length" size="small" @click="goRefund">申请退款</el-button>
+                    </template>
+                  </div>
+                  <div v-if="!payCount" style="color:var(--pg-text-secondary);font-size:13px">暂无收款与退款记录</div>
+                  <div v-for="p in (cur.payments || [])" :key="p.payNo || p.time" class="payment-record">
+                    <div class="pr-top">
+                      <span class="pr-amount">¥{{ p.amount?.toLocaleString() }}</span>
+                      <el-tag size="small" :type="paymentTypeTag(p.type)" effect="plain">{{ p.type }}</el-tag>
+                    </div>
+                    <div class="pr-meta">{{ p.time }} · {{ p.method }}<span v-if="p.payNo"> · 收款单号 {{ p.payNo }}</span></div>
+                    <div v-for="r in refundsOf(p)" :key="r.time" class="refund-line">
+                      <span class="rf-amount">-¥{{ r.amount?.toLocaleString() }}</span>
+                      <el-tag size="small" :type="refundStatusTag(r.status)" effect="plain">{{ r.status }}</el-tag>
+                      <span class="rf-meta">{{ r.time }} · {{ r.reason }}（原路退回）</span>
+                    </div>
+                  </div>
+                  <div v-if="orphanRefunds.length" class="detail-section">
+                    <div class="ds-title">未关联收款的退款（{{ orphanRefunds.length }}）</div>
+                    <div v-for="r in orphanRefunds" :key="r.time" class="refund-line">
+                      <span class="rf-amount">-¥{{ r.amount?.toLocaleString() }}</span>
+                      <el-tag size="small" :type="refundStatusTag(r.status)" effect="plain">{{ r.status }}</el-tag>
+                      <span class="rf-meta">{{ r.time }} · {{ r.reason }}<span v-if="r.payNo"> · 关联收款单号 {{ r.payNo }}</span></span>
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane :label="'合同（' + contractCount + '）'" name="contract">
+                  <div class="tab-toolbar">
+                    <span class="muted">合同 {{ contractCount }} 份</span>
+                    <span class="spacer"></span>
+                    <el-button
+                      v-if="!hasActiveContract && ['意向订单','已签署未服务'].includes(cur.status)"
+                      size="small" type="primary"
+                      @click="draftContract ? goContract(draftContract.code) : goCreateContract">{{ draftContract ? '继续草稿' : (contractCount ? '重新发起合同' : '发起合同') }}</el-button>
+                  </div>
+                  <div v-if="!contractCount" style="color:var(--pg-text-secondary);font-size:13px">暂无合同</div>
+                  <div v-for="c in (cur.contracts || [])" :key="c.code" class="contract-card">
+                    <div class="cc-head">
+                      <span class="cc-no">{{ c.code }}</span>
+                      <el-tag v-if="c.status === '完成'" size="small" type="success" effect="dark">有效合同</el-tag>
+                      <el-tag v-else size="small" :type="contractStatusTag(c.status)" effect="light">{{ c.status }}</el-tag>
+                      <el-button link type="primary" size="small" @click="goContract(c.code)">查看合同</el-button>
+                    </div>
+                    <div class="cc-info">
+                      <div>{{ c.tpl }} · {{ c.signedAt || '未签署' }}</div>
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane :label="'变更记录（' + changeCount + '）'" name="changes">
+                  <div v-if="!changeCount" style="color:var(--pg-text-secondary);font-size:13px">暂无变更记录</div>
+                  <div v-for="(c, ci) in (cur.changes || [])" :key="(c.time || '') + '-' + ci" class="change-item">
+                    <div class="ch-top">
+                      <el-tag size="small" :type="changeTagType(c.type)" effect="light">{{ c.type }}</el-tag>
+                      <span class="ch-time">{{ c.time }}</span>
+                    </div>
+                    <div v-for="(r, ri) in changeRows(c)" :key="ri" class="ch-row">
+                      <span class="ch-label">{{ r.label }}</span>
+                      <span class="ch-before">{{ r.before }}</span>
+                      <span class="ch-arrow">→</span>
+                      <span class="ch-after">{{ r.after }}</span>
+                    </div>
+                    <div class="ch-foot">{{ c.reason }} · {{ c.operator }}</div>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </div>
+          </template>
+
+          <!-- 订单内生成收款码（金额取订单待收，已取消订单不开放） -->
+          <el-dialog v-model="payQrVisible" title="生成收款码" width="520px">
+            <el-form label-width="100px">
+              <el-form-item label="订单编号">
+                <span style="font-weight:600">{{ cur.orderNo }}</span>
+                <span style="margin-left:8px;color:var(--pg-text-secondary);font-size:12px">{{ cur.customer }} · {{ cur.pkg }}</span>
+              </el-form-item>
+              <el-form-item label="订单应收">
+                <span style="font-size:16px;font-weight:600;color:var(--pg-primary)">{{ money(cur.amount) }}</span>
+                <span style="margin-left:8px;color:var(--pg-text-secondary);font-size:12px">已收 {{ money(receivedOf(cur)) }}</span>
+              </el-form-item>
+              <el-form-item label="本次收款" required>
+                <el-input-number v-model="payQrAmount" :min="1" :max="pendingOf(cur)" :precision="0" placeholder="收款金额" style="width: 200px"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">元</span>
+              </el-form-item>
+              <el-form-item label="收款类型" required>
+                <el-radio-group v-model="payQrType">
+                  <el-radio value="预售金">预售金</el-radio>
+                  <el-radio value="诚意金">诚意金</el-radio>
+                  <el-radio value="定金">定金</el-radio>
+                  <el-radio value="合同金">合同金</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-form>
+            <div class="qrcode-area" v-if="payQrShown">
+              <div class="qrcode-placeholder">
+                <span style="color: var(--pg-text-secondary); font-size: 13px">收款二维码</span>
+              </div>
+              <div style="font-size: 13px; color: var(--pg-text-secondary)">
+                请将二维码发送给客户扫码支付<br>
+                收款金额：{{ money(payQrAmount) }}
+              </div>
+            </div>
+            <template #footer>
+              <el-button @click="payQrVisible = false">取消</el-button>
+              <el-button v-if="!payQrShown" type="primary" @click="generatePayQr">生成二维码</el-button>
+              <el-button v-else type="success" @click="sendPayQr">发送给客户</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 编辑产品与金额（仅意向订单） -->
+          <el-dialog v-model="amountEditVisible" title="编辑产品与金额" width="520px">
+            <el-form :model="amountForm" label-width="100px">
+              <el-form-item label="产品/规格" required>
+                <el-select v-model="amountForm.pkg" placeholder="选择产品规格" style="width: 100%" @change="amountAutoFill">
+                  <el-option v-for="p in amountProductOptions" :key="p.value" :label="p.label" :value="p.value">
+                    <span>{{ p.label }}</span>
+                    <span style="float: right; color: var(--pg-text-secondary); font-size: 12px">¥{{ p.price }}/天</span>
+                  </el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="服务天数" required>
+                <el-input-number v-model="amountForm.days" :min="1" :max="365" style="width: 150px" @change="amountAutoFill"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">天</span>
+              </el-form-item>
+              <el-form-item label="套餐金额" required>
+                <el-input-number v-model="amountForm.pkgAmount" :min="0" :precision="0" style="width: 180px"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 12px">元（参考：{{ amountUnitPrice }}×{{ amountForm.days }}天 = {{ money(amountCalcPkg) }}）</span>
+              </el-form-item>
+              <el-form-item label="折扣率">
+                <el-input-number v-model="amountForm.discount" :min="0" :max="100" :precision="1" style="width: 150px"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">%</span>
+              </el-form-item>
+              <el-form-item label="节假日费用">
+                <el-input-number v-model="amountForm.holidayAmount" :min="0" :precision="0" style="width: 150px"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">元</span>
+              </el-form-item>
+            </el-form>
+            <div class="amount-edit-summary" v-if="amountForm.pkg">
+              <span>套餐 {{ money(amountForm.pkgAmount) }}<span v-if="amountForm.pkgAmount !== amountCalcPkg" style="color:var(--pg-warning)">（参考 {{ money(amountCalcPkg) }}）</span></span>
+              <span v-if="amountForm.discount !== 100"> · 折扣 {{ amountForm.discount }}% → 折后 {{ money(amountCalcDiscount) }}</span>
+              <span v-if="amountForm.holidayAmount"> · 节假日 {{ money(amountForm.holidayAmount) }}</span>
+              <span class="amount-edit-total">应收 {{ money(amountCalcTotal) }}</span>
+            </div>
+            <template #footer>
+              <el-button @click="amountEditVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveAmountEdit">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 编辑上户时间 -->
+          <el-dialog v-model="editStartVisible" title="编辑上户时间" width="400px">
+            <el-form label-width="90px">
+              <el-form-item label="上户时间">
+                <el-date-picker v-model="editStartForm.time" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="选择上户时间" style="width:100%"></el-date-picker>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="editStartVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveEditStart">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 编辑下户时间 -->
+          <el-dialog v-model="editEndVisible" title="编辑下户时间" width="400px">
+            <el-form label-width="90px">
+              <el-form-item label="下户时间">
+                <el-date-picker v-model="editEndForm.time" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="选择下户时间" style="width:100%"></el-date-picker>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="editEndVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveEditEnd">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 请假 -->
+          <el-dialog v-model="leaveVisible" title="请假登记" width="420px">
+            <el-form label-width="90px">
+              <el-form-item label="请假开始">
+                <el-date-picker v-model="leaveForm.start" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="选择开始时间" style="width:100%"></el-date-picker>
+              </el-form-item>
+              <el-form-item label="请假结束">
+                <el-date-picker v-model="leaveForm.end" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="选择结束时间" style="width:100%"></el-date-picker>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="leaveVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveLeave">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 合作制押金状态：每单上户前交 500、下户即退，手工维护 -->
+          <el-dialog v-model="depositDialogVisible" title="更新合作押金状态" width="420px">
+            <el-form label-width="100px">
+              <el-form-item label="押金状态">
+                <el-select v-model="depositForm" style="width:100%">
+                  <el-option label="未交" value="未交"></el-option>
+                  <el-option label="已交" value="已交"></el-option>
+                  <el-option label="已退" value="已退"></el-option>
+                </el-select>
+                <div class="field-hint">合作制每单上户前交 500 元，下户即退；签约制押金在人级档案记</div>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="depositDialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveDeposit">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 编辑服务信息 -->
+          <el-dialog v-model="pregVisible" title="编辑服务信息" width="680px">
+            <el-form :model="pregForm" label-width="110px">
+              <el-form-item label="是否住家">
+                <el-radio-group v-model="pregForm.stayHome">
+                  <el-radio value="是">是</el-radio>
+                  <el-radio value="否">否</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="服务时段">
+                <el-select v-model="pregForm.servicePeriod" placeholder="选择服务时段" clearable style="width: 200px">
+                  <el-option v-for="s in servicePeriodOptions" :key="s" :label="s" :value="s"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="服务场所">
+                <el-select v-model="pregForm.servicePlace" placeholder="选择服务场所" clearable style="width: 200px">
+                  <el-option v-for="s in servicePlaceOptions" :key="s" :label="s" :value="s"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="上户日期">
+                <el-date-picker v-model="pregForm.startDate" type="date" value-format="YYYY-MM-DD" placeholder="实际到岗日期" style="width: 200px"></el-date-picker>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 12px">结束日期按服务天数推算</span>
+              </el-form-item>
+              <el-form-item label="服务地点方式">
+                <el-radio-group v-model="pregForm.addrSame">
+                  <el-radio value="是">同甲方常住地址</el-radio>
+                  <el-radio value="否">不一致</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item v-if="pregForm.addrSame === '否'" label="实际服务地址">
+                <el-input v-model="pregForm.address" type="textarea" :rows="2"></el-input>
+              </el-form-item>
+
+              <template v-if="cur.biz === '月嫂'">
+                <el-divider content-position="left">孕产信息</el-divider>
+                <el-form-item label="预产期">
+                  <el-date-picker v-model="pregForm.dueDate" type="date" value-format="YYYY-MM-DD" placeholder="选择预产期" style="width: 200px"></el-date-picker>
+                </el-form-item>
+                <el-form-item label="胎型">
+                  <el-select v-model="pregForm.twinType" placeholder="选择胎型" clearable style="width: 200px">
+                    <el-option v-for="t in twinTypeOptions" :key="t" :label="t" :value="t"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="胎次">
+                  <el-select v-model="pregForm.twinOrder" placeholder="选择胎次" clearable style="width: 200px">
+                    <el-option v-for="t in twinOrderOptions" :key="t" :label="t" :value="t"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item v-if="pregForm.twinType === '双胎'" label="双胎A+B级别">
+                  <el-select v-model="pregForm.twinA" placeholder="A 级别" clearable style="width: 120px">
+                    <el-option v-for="l in twinLevelOptions" :key="l" :label="l" :value="l"></el-option>
+                  </el-select>
+                  <span style="margin: 0 8px; color: var(--pg-text-secondary)">+</span>
+                  <el-select v-model="pregForm.twinB" placeholder="B 级别" clearable style="width: 120px">
+                    <el-option v-for="l in twinLevelOptions" :key="l" :label="l" :value="l"></el-option>
+                  </el-select>
+                </el-form-item>
+              </template>
+
+              <template v-if="cur.biz === '育婴师'">
+                <el-divider content-position="left">宝宝与照护信息</el-divider>
+                <el-form-item label="宝宝姓名">
+                  <el-input v-model="pregForm.babyName" placeholder="选填" style="width: 200px"></el-input>
+                </el-form-item>
+                <el-form-item label="宝宝生日">
+                  <el-date-picker v-model="pregForm.babyBirth" type="date" value-format="YYYY-MM-DD" placeholder="用于计算月龄" style="width: 200px"></el-date-picker>
+                </el-form-item>
+                <el-form-item label="宝宝性别">
+                  <el-radio-group v-model="pregForm.babyGender">
+                    <el-radio value="男">男</el-radio>
+                    <el-radio value="女">女</el-radio>
+                  </el-radio-group>
+                </el-form-item>
+                <el-form-item label="夜间带睡">
+                  <el-radio-group v-model="pregForm.nightSleep">
+                    <el-radio value="是">是</el-radio>
+                    <el-radio value="否">否</el-radio>
+                  </el-radio-group>
+                </el-form-item>
+                <el-form-item label="照护重点">
+                  <el-select v-model="pregForm.careFocus" multiple clearable placeholder="多选" style="width: 100%">
+                    <el-option v-for="o in careFocusOptions" :key="o" :label="o" :value="o"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="特殊需求">
+                  <el-select v-model="pregForm.specialNeeds" multiple clearable placeholder="多选" style="width: 100%">
+                    <el-option v-for="o in specialNeedsOptions" :key="o" :label="o" :value="o"></el-option>
+                  </el-select>
+                </el-form-item>
+              </template>
+
+              <template v-if="cur.biz === '养老'">
+                <el-divider content-position="left">被照护人信息</el-divider>
+                <el-form-item label="被照护人姓名">
+                  <el-input v-model="pregForm.elderlyName" placeholder="选填" style="width: 200px"></el-input>
+                </el-form-item>
+                <el-form-item label="性别">
+                  <el-radio-group v-model="pregForm.elderlyGender">
+                    <el-radio value="男">男</el-radio>
+                    <el-radio value="女">女</el-radio>
+                  </el-radio-group>
+                </el-form-item>
+                <el-form-item label="年龄">
+                  <el-input-number v-model="pregForm.elderlyAge" :min="0" :max="150" placeholder="岁" style="width: 150px"></el-input-number>
+                </el-form-item>
+                <el-form-item label="身体状况">
+                  <el-select v-model="pregForm.healthStatus" placeholder="选择身体状况" clearable style="width: 200px">
+                    <el-option v-for="o in healthStatusOptions" :key="o" :label="o" :value="o"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="特殊护理需求">
+                  <el-select v-model="pregForm.nursingNeeds" multiple clearable placeholder="多选" style="width: 100%">
+                    <el-option v-for="o in nursingNeedsOptions" :key="o" :label="o" :value="o"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="慢病情况">
+                  <el-select v-model="pregForm.chronicDisease" multiple clearable placeholder="多选" style="width: 100%">
+                    <el-option v-for="o in chronicDiseaseOptions" :key="o" :label="o" :value="o"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="同住家属情况">
+                  <el-input v-model="pregForm.familySupport" type="textarea" :rows="2" placeholder="如：与配偶同住，夜间需护理员陪护"></el-input>
+                </el-form-item>
+              </template>
+
+              <el-form-item label="补充约定">
+                <el-input v-model="pregForm.suppContent" type="textarea" :rows="2" placeholder="写入合同「其他补充约定」栏"></el-input>
+              </el-form-item>
+              <el-form-item label="变更原因">
+                <el-input v-model="pregForm.changeReason" placeholder="选填，写入变更记录"></el-input>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="pregVisible = false">取消</el-button>
+              <el-button type="primary" @click="savePreg">保存</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        // 深链解析：#orderNo=xxx 或 ?orderNo=xxx
+        const getParam = (name) => {
+          const fromHash = new URLSearchParams(location.hash.replace(/^#/, '')).get(name);
+          if (fromHash) return fromHash;
+          return new URLSearchParams(location.search).get(name);
+        };
+        const orderNo = getParam('orderNo');
+
+        // 订单数据统一来自 SharedData（shared-data.js）——唯一可信源
+        const tableData = ref(SharedData.orders());
+        const resolved = orderNo ? tableData.value.find(o => o.orderNo === orderNo) : null;
+
+        const isEmpty = ref(!resolved);
+        const emptyOrderNo = ref(orderNo || '');
+
+        const cur = ref(resolved || {});
+        const detailTab = ref('overview');
+
+        // 排期表种子只读进来，用于补齐订单侧尚未落库的档期段（与 schedule-manage 同源）
+        const orderScheduleDC = new ScheduleDataCenter();
+        initScheduleSampleData(orderScheduleDC);
+
+        // 编辑服务信息弹窗用到的选项枚举（与 order-manage.html 一致）
+        const twinTypeOptions = ['单胎', '双胎', '三胎', '多胎'];
+        const twinOrderOptions = ['一胎', '二胎', '三胎'];
+        const twinLevelOptions = ['Y3', 'Y4', 'S5', 'S6', 'S7'];
+        const servicePeriodOptions = ['白班', '住家', '钟点', '夜间陪护'];
+        const servicePlaceOptions = ['居家', '养老院', '医院'];
+        const careFocusOptions = ['喂养护理', '辅食制作', '早教引导', '睡眠规律', '大运动', '精细动作', '语言启蒙'];
+        const specialNeedsOptions = ['早产儿', '低体重儿', '过敏体质', '病患儿', '双胞胎'];
+        const healthStatusOptions = ['自理', '半失能', '失能', '认知症'];
+        const nursingNeedsOptions = ['鼻饲', '导尿', '翻身拍背', '血糖血压监测', '康复训练', '临终关怀'];
+        const chronicDiseaseOptions = ['高血压', '糖尿病', '心脑血管疾病', '阿尔茨海默病'];
+
+        // 客户列表来自 SharedData 客户档案（常住地址等以客户档案为唯一源）
+        const customerList = ref(SharedData.customerListForOrder());
+        const custByName = (name) => customerList.value.find(c => c.name === name) || null;
+        const homeAddrOf = (o) => (custByName(o.customer) || {}).homeAddr || '';
+
+        // 人员标签：「岗位·当前级别」，未定级只显岗位（一人多岗逐岗列出）
+        const tagsText = (arr) => (arr || []).map(t => t && t.job ? (t.job + (t.serviceLevel ? '·' + t.serviceLevel : '')) : String(t || '')).join(' / ');
+        const serviceEnd = (o) => {
+          if (!o.startDate || !o.days) return '—';
+          const d = new Date(o.startDate);
+          if (isNaN(d.getTime())) return '—';
+          d.setDate(d.getDate() + Number(o.days) - 1);
+          const p = (n) => String(n).padStart(2, '0');
+          return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+        };
+        // 服务周期：以上户日期(startDate)+服务天数派生，未定上户日期时回退到预计周期
+        const servicePeriod = (o) => {
+          if (o.startDate && serviceEnd(o) !== '—') return o.startDate + ' ~ ' + serviceEnd(o) + '（' + o.days + '天）';
+          return o.period || '待定（以实际到岗日期为准）';
+        };
+
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+        // 折后金额 = 套餐金额 × 折扣率（折扣率 100 = 不打折）
+        const discountedAmount = (o) => Math.round(Number(o?.pkgAmount || 0) * Number(o?.discount == null ? 100 : o.discount) / 100);
+        const statusType = (s) => ({
+          '意向订单': 'info', '已签署未服务': 'warning', '服务中': 'primary',
+          '服务完成': 'success', '已取消': 'danger'
+        }[s] || 'info');
+        const bizTagType = (b) => ({ '月嫂': 'primary', '育婴师': 'warning', '养老': 'success' }[b] || 'info');
+        const paymentTypeTag = (t) => ({ '预售金': 'warning', '定金': 'info', '合同金': 'primary', '诚意金': 'success' }[t] || 'info');
+        const refundStatusTag = (s) => ({ '退款成功': 'success', '打款失败': 'danger', '出纳待打款': 'warning', '未进入打款': 'info' }[s] || 'info');
+        const contractStatusTag = (s) => ({
+          '草稿': 'info', '签署中': 'warning', '完成': 'success',
+          '撤销': 'info', '取消': 'info', '过期': 'danger', '拒签': 'danger'
+        }[s] || 'info');
+
+        // 排期状态
+        const scheduleStatusText = {
+          locked: '锁档',
+          booked: '定档',
+          serving: '服务中',
+          completed: '已完成'
+        };
+        const scheduleTagType = (s) => ({ locked: 'warning', booked: 'primary', serving: 'success', completed: 'info' }[s] || 'info');
+
+        const canCancel = computed(() => ['意向订单', '已签署未服务'].includes(cur.value.status));
+        const curCustomer = computed(() => SharedData.customerByKey(cur.value.customerId) || SharedData.customerByKey(cur.value.customer));
+
+        // 排期表种子（与 schedule-manage 同源）：订单侧还没建档期时，补出锁档/定档/服务中的段
+        const orderDcVersion = ref(0);
+        const fmtScheduleTime = (v) => (typeof v === 'string' && v.indexOf('T') > 0) ? new Date(v).toLocaleString() : v;
+        const scheduleTagsText = (s) => s && s.jobSnapshot
+          ? (s.jobSnapshot + (s.levelSnapshot ? '·' + s.levelSnapshot : ''))
+          : tagsText(s && s.staffTags);
+        const snapshotSchedule = (s) => {
+          if (!s || s.jobSnapshot) return s;
+          const tags = s.staffTags || [];
+          const tag = tags.find(t => t.job === (s.biz || cur.value.biz)) || tags[0];
+          if (tag) { s.jobSnapshot = tag.job; s.levelSnapshot = tag.serviceLevel || ''; }
+          return s;
+        };
+        const dcSchedulesOfOrder = computed(() => {
+          orderDcVersion.value;
+          const no = cur.value && cur.value.orderNo;
+          if (!no) return [];
+          return orderScheduleDC.getOrderSchedules(no).map(s => ({
+            id: 'DC-' + s.id, staffId: s.staffId, staffName: s.staffName, staffTags: s.staffTags,
+            biz: s.biz, jobSnapshot: s.jobSnapshot, levelSnapshot: s.levelSnapshot,
+            status: s.status, period: s.period, startDate: s.startDate, endDate: s.endDate, days: s.days,
+            lockTime: s.lockTime, lockExpireAt: s.lockExpireAt, bookTime: s.bookTime,
+            startServiceTime: s.startServiceTime, completeTime: s.completeTime,
+            isActive: ['locked', 'booked', 'serving'].includes(s.status)
+          }));
+        });
+        // 一个订单可有多段档期（换人后原段保留）：订单里已落库的段优先，种子只补缺
+        const scheduleList = computed(() => {
+          const o = cur.value || {};
+          const own = Array.isArray(o.schedules) && o.schedules.length
+            ? o.schedules.slice()
+            : (o.schedule ? [{
+                ...o.schedule,
+                isActive: o.schedule.isActive !== undefined ? o.schedule.isActive : o.schedule.status !== 'completed'
+              }] : []);
+          const same = (s, d) => s.staffId === d.staffId && (
+            (s.startDate || '') === (d.startDate || '') || own.length === 1
+          );
+          const extra = dcSchedulesOfOrder.value.filter(d => !own.some(s => same(s, d)));
+          return own.concat(extra)
+            .map(s => ({
+              ...s,
+              lockTime: fmtScheduleTime(s.lockTime), lockExpireAt: fmtScheduleTime(s.lockExpireAt),
+              bookTime: fmtScheduleTime(s.bookTime),
+              startServiceTime: fmtScheduleTime(s.startServiceTime),
+              completeTime: fmtScheduleTime(s.completeTime)
+            }))
+            .sort((a, b) => String(a.startDate || a.period || '').localeCompare(String(b.startDate || b.period || '')));
+        });
+        const activeSchedule = () => scheduleList.value.find(s => s.status === 'serving')
+          || scheduleList.value.find(s => s.status === 'booked')
+          || scheduleList.value.find(s => s.status === 'locked') || null;
+        const syncActiveSchedule = () => { const a = activeSchedule(); cur.value.schedule = a ? { ...a } : null; };
+        // 种子里的段首次操作时落进订单，之后按订单持久化
+        const persistSchedule = (s) => {
+          if (!s) return null;
+          const own = Array.isArray(cur.value.schedules) ? cur.value.schedules : (cur.value.schedules = []);
+          let rec = own.find(x => x.id === s.id) || own.find(x => x.staffId === s.staffId && (x.startDate || '') === (s.startDate || ''));
+          if (!rec) { rec = { ...s }; own.push(rec); }
+          return rec;
+        };
+        // 释放 = 删除档期：订单里的段与种子里的段一起删掉，不保留「已释放」记录
+        const dropSchedule = (s, reason, note) => {
+          if (!s) return;
+          const own = Array.isArray(cur.value.schedules) ? cur.value.schedules : (cur.value.schedules = []);
+          const match = (x) => x.id === s.id || (x.staffId === s.staffId && (x.startDate || '') === (s.startDate || ''));
+          for (let i = own.length - 1; i >= 0; i--) if (match(own[i])) own.splice(i, 1);
+          const dcRec = Array.from(orderScheduleDC.schedules.values())
+            .find(x => x.staffId === s.staffId && (x.startDate || '') === (s.startDate || ''));
+          if (dcRec) {
+            try { orderScheduleDC.releaseSchedule(dcRec.id, reason || 'manual_release', '订单详情页', note || ''); } catch (e) {}
+          }
+          orderDcVersion.value++;
+        };
+
+        const payQrVisible = ref(false);
+        const payQrAmount = ref(0);
+        const payQrType = ref('定金');
+        const payQrShown = ref(false);
+
+        // 详情 Tab 计数与退款归组（退款挂在收款记录下）
+        const payCount = computed(() => (cur.value.payments?.length || 0) + (cur.value.refunds?.length || 0));
+        const contractCount = computed(() => cur.value.contracts?.length || 0);
+        const hasActiveContract = computed(() => (cur.value.contracts || []).some(c => ['完成', '签署中'].includes(c.status)));
+        const draftContract = computed(() => (cur.value.contracts || []).find(c => c.status === '草稿') || null);
+        const changeCount = computed(() => cur.value.changes?.length || 0);
+        // 工资单：从 SharedData 筛选关联当前订单的工资单（items 中含该 orderNo）
+        const orderSalaries = computed(() => {
+          if (!cur.value.orderNo) return [];
+          return SharedData.salaryList().filter(s => (s.items || []).some(i => i.orderNo === cur.value.orderNo));
+        });
+        const refundsOf = (p) => (cur.value.refunds || []).filter(r => r.payNo && r.payNo === p.payNo);
+        const orphanRefunds = computed(() => (cur.value.refunds || []).filter(r => !(cur.value.payments || []).some(p => p.payNo && p.payNo === r.payNo)));
+        const cancelOrder = () => {
+          if (!canCancel.value) {
+            ElementPlus.ElMessage.warning('服务已开始，不能取消订单；如需终止请走售后服务');
+            return;
+          }
+          const releasing = scheduleList.value.filter(s => s.isActive);
+          const lockedStaff = releasing.map(s => s.staffName).join('、');
+          ElementPlus.ElMessageBox.prompt('请输入取消原因', '取消订单', {
+            confirmButtonText: '确认取消', cancelButtonText: '返回',
+            inputPlaceholder: '如：客户临时取消 / 重复建单'
+          }).then(({ value }) => {
+            const reason = (value || '').trim();
+            if (!reason) { ElementPlus.ElMessage.warning('请填写取消原因'); return; }
+            const at = new Date().toLocaleString();
+            const before = '状态：' + cur.value.status + (lockedStaff ? '；护理人员：' + lockedStaff : '');
+            const after = '状态：已取消' + (lockedStaff ? '；档期：已删除' : '');
+            releasing.forEach(s => dropSchedule(s, 'customer_cancel', '订单取消'));
+            Object.assign(cur.value, {
+              status: '已取消', cancelReason: reason, cancelledBy: '管理员', cancelledAt: at,
+              schedule: null,
+              changes: [...(cur.value.changes || []), {
+                time: at, type: '订单取消', before: before, after: after,
+                reason: reason, operator: '管理员'
+              }]
+            });
+            SharedData.upsertOrder(cur.value);
+            const idx = tableData.value.findIndex(r => r.orderNo === cur.value.orderNo);
+            if (idx > -1) tableData.value[idx] = cur.value;
+            ElementPlus.ElMessage.success(lockedStaff ? '订单已取消，档期已同步释放' : '订单已取消');
+          }).catch(() => {});
+        };
+
+        // 订单内收款码：金额默认取待收，已取消/无主体/已收清不给开
+        const openPayQr = () => {
+          if (cur.value.status === '已取消') { ElementPlus.ElMessage.warning('订单已取消，不能收款'); return; }
+          if (!cur.value.entity || cur.value.entity === '-') { ElementPlus.ElMessage.warning('该订单无有效签约主体，不能收款'); return; }
+          const pending = pendingOf(cur.value);
+          if (pending <= 0) { ElementPlus.ElMessage.warning('该订单已收清，没有待收金额'); return; }
+          payQrAmount.value = pending;
+          payQrType.value = '定金';
+          payQrShown.value = false;
+          payQrVisible.value = true;
+        };
+        const generatePayQr = () => {
+          if (!payQrAmount.value || payQrAmount.value <= 0) { ElementPlus.ElMessage.warning('请输入收款金额'); return; }
+          payQrShown.value = true;
+        };
+        const sendPayQr = () => {
+          ElementPlus.ElMessage.success('收款二维码已发送给客户（原型演示）');
+          payQrVisible.value = false;
+        };
+
+        // ========== 产品与金额编辑（仅意向订单可直接改；其他状态只演示"发起变更审批"提示） ==========
+        const PRODUCT_OPTIONS = [
+          { value: '月嫂服务 · Y3级别', label: '月嫂服务 · Y3级别', price: 500, biz: '月嫂' },
+          { value: '月嫂服务 · Y4级别', label: '月嫂服务 · Y4级别', price: 600, biz: '月嫂' },
+          { value: '月嫂服务 · S5级别', label: '月嫂服务 · S5级别', price: 533, biz: '月嫂' },
+          { value: '月嫂服务 · S6级别', label: '月嫂服务 · S6级别', price: 583, biz: '月嫂' },
+          { value: '月嫂服务 · S7级别', label: '月嫂服务 · S7级别', price: 633, biz: '月嫂' },
+          { value: '育婴师服务 · 标准级', label: '育婴师服务 · 标准级', price: 400, biz: '育婴师' },
+          { value: '育婴师服务 · 高级', label: '育婴师服务 · 高级', price: 480, biz: '育婴师' },
+          { value: '养老护工服务 · 标准级', label: '养老护工服务 · 标准级', price: 327, biz: '养老' },
+          { value: '养老护工服务 · 高级', label: '养老护工服务 · 高级', price: 400, biz: '养老' }
+        ];
+        const amountEditVisible = ref(false);
+        const amountForm = ref({ pkg: '', days: 26, pkgAmount: 0, discount: 100, holidayAmount: 0 });
+        let amountBefore = {};
+        const amountProductOptions = computed(() => PRODUCT_OPTIONS.filter(p => p.biz === cur.value.biz));
+        const amountUnitPrice = computed(() => {
+          const p = PRODUCT_OPTIONS.find(x => x.value === amountForm.value.pkg);
+          return p ? '¥' + p.price : '';
+        });
+        const amountCalcPkg = computed(() => {
+          const p = PRODUCT_OPTIONS.find(x => x.value === amountForm.value.pkg);
+          return p ? p.price * (amountForm.value.days || 0) : 0;
+        });
+        // 选产品/改天数时自动填入参考金额（用户可手动覆盖）
+        const amountAutoFill = () => { amountForm.value.pkgAmount = amountCalcPkg.value; };
+        const amountCalcDiscount = computed(() => Math.round((amountForm.value.pkgAmount || 0) * (amountForm.value.discount || 100) / 100));
+        const amountCalcTotal = computed(() => amountCalcDiscount.value + (amountForm.value.holidayAmount || 0));
+
+        const openAmountEdit = () => {
+          amountBefore = { pkg: cur.value.pkg, days: cur.value.days, discount: cur.value.discount || 100, holidayAmount: cur.value.holidayAmount || 0, pkgAmount: cur.value.pkgAmount, amount: cur.value.amount };
+          amountForm.value = { pkg: cur.value.pkg, days: cur.value.days, pkgAmount: cur.value.pkgAmount || 0, discount: cur.value.discount || 100, holidayAmount: cur.value.holidayAmount || 0 };
+          amountEditVisible.value = true;
+        };
+
+        // 非意向订单：发起变更审批（仅演示，不做原型界面）
+        const requestAmountChange = () => {
+          ElementPlus.ElMessage.info('已发起订单变更审批（演示提示，审批流程原型未实现）');
+        };
+
+        const saveAmountEdit = () => {
+          if (!amountForm.value.pkg) { ElementPlus.ElMessage.warning('请选择产品规格'); return; }
+          if (!amountForm.value.pkgAmount) { ElementPlus.ElMessage.warning('请填写套餐金额'); return; }
+          const o = cur.value;
+          const changes = [];
+          if (amountForm.value.pkg !== amountBefore.pkg) changes.push({ label: '产品/规格', before: amountBefore.pkg, after: amountForm.value.pkg });
+          if (amountForm.value.days !== amountBefore.days) changes.push({ label: '服务天数', before: amountBefore.days + '天', after: amountForm.value.days + '天' });
+          if (amountForm.value.pkgAmount !== amountBefore.pkgAmount) changes.push({ label: '套餐金额', before: '¥' + (amountBefore.pkgAmount || 0).toLocaleString(), after: '¥' + amountForm.value.pkgAmount.toLocaleString() });
+          if (amountForm.value.discount !== amountBefore.discount) changes.push({ label: '折扣率', before: amountBefore.discount + '%', after: amountForm.value.discount + '%' });
+          if (amountForm.value.holidayAmount !== amountBefore.holidayAmount) changes.push({ label: '节假日费用', before: '¥' + amountBefore.holidayAmount, after: '¥' + amountForm.value.holidayAmount });
+          if (!changes.length) { amountEditVisible.value = false; return; }
+
+          o.pkg = amountForm.value.pkg;
+          o.days = amountForm.value.days;
+          o.discount = amountForm.value.discount;
+          o.holidayAmount = amountForm.value.holidayAmount;
+          o.pkgAmount = amountForm.value.pkgAmount;
+          o.amount = amountCalcTotal.value;
+          if (!o.changes) o.changes = [];
+          o.changes.push({ type: '金额变更', time: new Date().toLocaleString('zh-CN'), operator: '管理员', reason: '意向订单阶段调整产品与金额', rows: changes });
+          SharedData.upsertOrder(o);
+          amountEditVisible.value = false;
+          ElementPlus.ElMessage.success('产品与金额已更新，变更记录已写入');
+        };
+
+        // 孕产与合同信息（编辑后由发起合同自动带出）
+        const pregVisible = ref(false);
+        const pregForm = ref({});
+        let pregBefore = {};
+        const openPregEdit = () => {
+          pregBefore = JSON.parse(JSON.stringify(cur.value));
+          pregForm.value = {
+            stayHome: cur.value.stayHome || '',
+            servicePeriod: cur.value.servicePeriod || '',
+            servicePlace: cur.value.servicePlace || '',
+            dueDate: cur.value.dueDate || '',
+            twinType: cur.value.twinType || '',
+            twinOrder: cur.value.twinOrder || '',
+            twinA: cur.value.twinA || '',
+            twinB: cur.value.twinB || '',
+            babyName: cur.value.babyName || '',
+            babyBirth: cur.value.babyBirth || '',
+            babyGender: cur.value.babyGender || '',
+            nightSleep: cur.value.nightSleep || '',
+            careFocus: cur.value.careFocus || [],
+            specialNeeds: cur.value.specialNeeds || [],
+            elderlyName: cur.value.elderlyName || '',
+            elderlyGender: cur.value.elderlyGender || '',
+            elderlyAge: cur.value.elderlyAge || '',
+            healthStatus: cur.value.healthStatus || '',
+            nursingNeeds: cur.value.nursingNeeds || [],
+            chronicDisease: cur.value.chronicDisease || [],
+            familySupport: cur.value.familySupport || '',
+            startDate: cur.value.startDate || '',
+            addrSame: cur.value.addrSame || '是',
+            address: cur.value.address || '',
+            suppContent: cur.value.suppContent || '',
+            changeReason: ''
+          };
+          pregVisible.value = true;
+        };
+        const savePreg = () => {
+          const patch = { ...pregForm.value };
+          const reason = patch.changeReason || '';
+          delete patch.changeReason;
+          if (patch.addrSame === '是') {
+            const ha = homeAddrOf(cur.value);
+            if (ha) patch.address = ha;
+          }
+          const labels = {
+            stayHome: '是否住家', servicePeriod: '服务时段', servicePlace: '服务场所',
+            dueDate: '预产期', twinType: '胎型', twinOrder: '胎次', twinA: '双胎A级别', twinB: '双胎B级别',
+            babyName: '宝宝姓名', babyBirth: '宝宝生日', babyGender: '宝宝性别',
+            nightSleep: '夜间带睡', careFocus: '照护重点', specialNeeds: '特殊需求',
+            elderlyName: '被照护人姓名', elderlyGender: '被照护人性别', elderlyAge: '被照护人年龄',
+            healthStatus: '身体状况', nursingNeeds: '特殊护理需求', chronicDisease: '慢病情况', familySupport: '同住家属情况',
+            startDate: '上户日期', addrSame: '服务地点方式', address: '服务地址', suppContent: '补充约定'
+          };
+          const changes = [];
+          Object.keys(labels).forEach(k => {
+            const a = Array.isArray(pregBefore[k]) ? pregBefore[k].join('、') : (pregBefore[k] === undefined || pregBefore[k] === null ? '' : String(pregBefore[k]));
+            const b = Array.isArray(patch[k]) ? patch[k].join('、') : (patch[k] === undefined || patch[k] === null ? '' : String(patch[k]));
+            if (a !== b) changes.push({ label: labels[k], before: a || '—', after: b || '—' });
+          });
+          if (changes.length) {
+            const type = changes.some(x => /日期|预产期|上户/.test(x.label)) ? '日期变更' : '信息变更';
+            patch.changes = [...(pregBefore.changes || []), {
+              time: new Date().toLocaleString(),
+              type: type,
+              before: changes.map(x => x.label + '：' + x.before).join('；'),
+              after: changes.map(x => x.label + '：' + x.after).join('；'),
+              reason: reason || '订单信息编辑',
+              operator: '管理员'
+            }];
+          }
+          const idx = tableData.value.findIndex(r => r.orderNo === cur.value.orderNo);
+          if (idx > -1) {
+            tableData.value[idx] = { ...tableData.value[idx], ...patch };
+            SharedData.upsertOrder(tableData.value[idx]);
+            cur.value = tableData.value[idx];
+          }
+          pregVisible.value = false;
+          ElementPlus.ElMessage.success('服务信息已更新，发起合同时自动带出');
+        };
+
+        // 订单维度金额汇总统一走 SharedData，避免各页各算一套
+        const receivedOf = (o) => SharedData.receivedOfOrder(o);
+        const refundedOfOrder = (o) => SharedData.refundedOfOrder(o);
+        const pendingOf = (o) => SharedData.pendingOfOrder(o);
+        const activeContract = computed(() => (cur.value.contracts || []).find(c => c.status === '完成') || null);
+        const changeTagType = (type) => ({ '订单取消': 'danger', '日期变更': 'warning' }[type] || 'info');
+        const changeRows = (c) => {
+          const before = String(c.before || '').split('；');
+          const after = String(c.after || '').split('；');
+          const cut = (s) => {
+            const i = s.indexOf('：');
+            return i > -1 ? { label: s.slice(0, i), value: s.slice(i + 1) } : { label: '', value: s };
+          };
+          return Array.from({ length: Math.max(before.length, after.length) }, (_, i) => {
+            const b = cut(before[i] || '');
+            const a = cut(after[i] || '');
+            return { label: a.label || b.label || '—', before: b.value || '—', after: a.value || '—' };
+          });
+        };
+
+        // 跨页面跳转（用 hash 传参，file:// 与内嵌浏览器下同样可靠）
+        const backToList = () => { window.location.href = 'order-manage.html'; };
+        const goCustomer = () => {
+          const c = curCustomer.value;
+          if (!c) { ElementPlus.ElMessage.warning('未找到客户档案'); return; }
+          if (c.code) { window.location.href = 'customer-manage.html#customerCode=' + c.code; return; }
+          window.location.href = 'customer-manage.html#name=' + encodeURIComponent(c.name || cur.value.customer);
+        };
+        const goRefund = () => { window.location.href = 'refund-aftersales.html#orderNo=' + encodeURIComponent(cur.value.orderNo); };
+        const goCreateContract = () => { window.location.href = 'contract-manage.html#orderNo=' + encodeURIComponent(cur.value.orderNo) + '&action=create'; };
+        const goContract = (code) => { window.location.href = 'contract-manage.html#contractNo=' + code; };
+        const goSettlement = (settleNo) => { window.location.href = 'settlement-detail.html#orderNo=' + cur.value.orderNo; };
+
+        // 排期操作
+        const goToSchedule = () => {
+          window.location.href = 'schedule-manage.html';
+        };
+        // 确认上户：设置上户时间（时间驱动，不再依赖 booked/serving 状态机）
+        const confirmStart = (s) => {
+          const target = persistSchedule(s || activeSchedule());
+          if (!target) return;
+          target.status = 'serving';
+          target.startServiceTime = new Date().toLocaleString('zh-CN');
+          target.isActive = true;
+          snapshotSchedule(target);
+          cur.value.firstServiceTime = cur.value.firstServiceTime || target.startServiceTime;
+          cur.value.status = '服务中';
+          cur.value.caregiver = target.staffName;
+          syncActiveSchedule();
+          SharedData.upsertOrder(cur.value);
+          ElementPlus.ElMessage.success('已确认上户，上户时间 ' + target.startServiceTime);
+        };
+
+        // 确认下户：设置下户时间
+        const confirmEnd = (s) => {
+          const target = persistSchedule(s || activeSchedule());
+          if (!target) return;
+          target.status = 'completed';
+          target.completeTime = new Date().toLocaleString('zh-CN');
+          target.isActive = false;
+          snapshotSchedule(target);
+          cur.value.lastOffTime = target.completeTime;
+          syncActiveSchedule();
+          SharedData.upsertOrder(cur.value);
+          ElementPlus.ElMessage.success('已确认下户，下户时间 ' + target.completeTime);
+        };
+
+        // 编辑上户/下户时间
+        const editStartVisible = ref(false);
+        const editStartForm = ref({ id: null, time: '' });
+        const openEditStart = (s) => { editStartForm.value = { id: s.id, time: s.startServiceTime || '' }; editStartVisible.value = true; };
+        const saveEditStart = () => {
+          const target = scheduleList.value.find(x => x.id === editStartForm.value.id);
+          if (!target) { editStartVisible.value = false; return; }
+          const rec = persistSchedule(target);
+          if (rec) { rec.startServiceTime = editStartForm.value.time; snapshotSchedule(rec); syncActiveSchedule(); SharedData.upsertOrder(cur.value); }
+          editStartVisible.value = false;
+          ElementPlus.ElMessage.success('上户时间已更新');
+        };
+        const editEndVisible = ref(false);
+        const editEndForm = ref({ id: null, time: '' });
+        const openEditEnd = (s) => { editEndForm.value = { id: s.id, time: s.completeTime || '' }; editEndVisible.value = true; };
+        const saveEditEnd = () => {
+          const target = scheduleList.value.find(x => x.id === editEndForm.value.id);
+          if (!target) { editEndVisible.value = false; return; }
+          const rec = persistSchedule(target);
+          if (rec) { rec.completeTime = editEndForm.value.time; snapshotSchedule(rec); syncActiveSchedule(); SharedData.upsertOrder(cur.value); }
+          editEndVisible.value = false;
+          ElementPlus.ElMessage.success('下户时间已更新');
+        };
+
+        // 请假登记
+        const leaveVisible = ref(false);
+        const leaveForm = ref({ id: null, start: '', end: '' });
+        const openLeave = (s) => { leaveForm.value = { id: s.id, start: s.leaveStart || '', end: s.leaveEnd || '' }; leaveVisible.value = true; };
+        const saveLeave = () => {
+          const target = scheduleList.value.find(x => x.id === leaveForm.value.id);
+          if (!target) { leaveVisible.value = false; return; }
+          const rec = persistSchedule(target);
+          if (rec) { rec.leaveStart = leaveForm.value.start; rec.leaveEnd = leaveForm.value.end; snapshotSchedule(rec); syncActiveSchedule(); SharedData.upsertOrder(cur.value); }
+          leaveVisible.value = false;
+          ElementPlus.ElMessage.success('请假时间已登记');
+        };
+        // 合作制押金：只对该段护理人员是「劳务合作 · 合作制」的档期段记；每单上户前交 500、下户即退，手工维护
+        const segDepositApplicable = (s) => {
+          const st = SharedData.staffByName(s.staffName);
+          return !!st && st.employment === '劳务合作' && st.employmentSub === '合作制';
+        };
+        const depositType = (v) => ({ '已交': 'success', '未交': 'warning', '已退': 'info' }[v] || 'info');
+        const depositDialogVisible = ref(false);
+        const depositSegId = ref('');
+        const depositForm = ref('未交');
+        const openDeposit = (s) => { depositSegId.value = s.id; depositForm.value = s.depositStatus || '未交'; depositDialogVisible.value = true; };
+        const saveDeposit = () => {
+          const target = scheduleList.value.find(x => x.id === depositSegId.value);
+          if (!target) { depositDialogVisible.value = false; return; }
+          const rec = persistSchedule(target);
+          if (rec) { rec.depositStatus = depositForm.value; snapshotSchedule(rec); syncActiveSchedule(); SharedData.upsertOrder(cur.value); }
+          depositDialogVisible.value = false;
+          ElementPlus.ElMessage.success('合作押金状态已更新');
+        };
+        const leaveText = (s) => {
+          if (!s.leaveStart) return '<无>';
+          const dur = (s.leaveStart && s.leaveEnd) ? '（' + s.leaveStart + ' ~ ' + s.leaveEnd + '）' : '';
+          return s.leaveStart + dur;
+        };
+
+        // 换人
+        const showChangeStaff = (s) => {
+          ElementPlus.ElMessage.success('已跳转到排期表进行换人操作');
+          window.location.href = 'schedule-manage.html';
+        };
+
+        return {
+          isEmpty, emptyOrderNo, backToList,
+          cur, detailTab, canCancel, curCustomer,
+          scheduleList, scheduleTagType, scheduleTagsText, scheduleStatusText,
+          payCount, contractCount, hasActiveContract, draftContract, changeCount,
+          orderSalaries, refundsOf, orphanRefunds, changeTagType, changeRows,
+          cancelOrder, receivedOf, refundedOfOrder, pendingOf, activeContract,
+          money, discountedAmount, statusType, bizTagType, paymentTypeTag, contractStatusTag, refundStatusTag,
+          servicePeriod, serviceEnd, fmtScheduleTime, orderDcVersion,
+          payQrVisible, payQrAmount, payQrType, payQrShown, openPayQr, generatePayQr, sendPayQr,
+          pregVisible, pregForm, openPregEdit, savePreg,
+          amountEditVisible, amountForm, amountProductOptions, amountUnitPrice, amountCalcPkg, amountCalcDiscount, amountCalcTotal, amountAutoFill, openAmountEdit, requestAmountChange, saveAmountEdit,
+          editStartVisible, editStartForm, openEditStart, saveEditStart,
+          editEndVisible, editEndForm, openEditEnd, saveEditEnd,
+          leaveVisible, leaveForm, openLeave, saveLeave, leaveText,
+          segDepositApplicable, depositType, depositDialogVisible, depositForm, openDeposit, saveDeposit,
+          twinTypeOptions, twinOrderOptions, twinLevelOptions,
+          servicePeriodOptions, servicePlaceOptions, careFocusOptions, specialNeedsOptions,
+          healthStatusOptions, nursingNeedsOptions, chronicDiseaseOptions,
+          goCustomer, goRefund, goCreateContract, goContract, goSettlement,
+          goToSchedule, confirmStart, confirmEnd, showChangeStaff
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

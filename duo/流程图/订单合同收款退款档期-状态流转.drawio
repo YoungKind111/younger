@@ -1,0 +1,321 @@
+<mxfile host="app.diagrams.net" modified="">
+  <diagram name="正向主流程">
+    <mxGraphModel dx="1422" dy="762" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p1title" value="订单 · 档期 · 合同 · 收款 —— 正向状态流转主链路" style="text;html=1;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="700" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1lane1t" value="合同（E签宝流程态）" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1470" y="70" width="200" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1lane2t" value="订单" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1470" y="180" width="200" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1lane3t" value="档期（排期表）" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1470" y="290" width="200" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1lane4t" value="收款" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1470" y="400" width="200" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1lane1" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="40" y="70" width="1360" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="p1lane2" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="40" y="180" width="1360" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="p1lane3" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="40" y="290" width="1360" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="p1lane4" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="40" y="400" width="1360" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n30" value="草稿&#10;补全订单信息&#10;丙方档期取锁档" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="570" y="90" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n31" value="签署中&#10;客户/主体/护理人员" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="740" y="90" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n32" value="完成&#10;签署成功回调&#10;/线下补录" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="950" y="90" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n40" value="意向订单&#10;创建·绑定签约主体" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="60" y="200" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n41" value="已签署未服务" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="950" y="200" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n42" value="服务中" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="200" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n43" value="服务完成" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="200" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n50" value="锁档&#10;基于订单·24h&#10;一单可锁多人" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="230" y="310" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n51" value="定档" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="950" y="310" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n52" value="服务中" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="310" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n53" value="完成" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="310" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n60" value="定金收款 SK&#10;发起合同硬前置" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="400" y="420" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1n61" value="合同金/尾款收款 SK" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="420" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e1" value="① 基于订单锁档" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1n40" target="p1n50">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e2" value="② 收款登记·定金" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1n40" target="p1n60">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e3" value="③ 发起合同（定金前置）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1n60" target="p1n30">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e4" value="丙方与档期自动带出订单锁档" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;dashed=1;exitX=0.75;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p1n50" target="p1n30">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e5" value="发起签署" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p1n30" target="p1n31">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e6" value="④ 三方签署成功" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p1n31" target="p1n32">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e7" value="④ 订单联动" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0labelPosition=left;verticalLabelPosition=middle;align=right;verticalAlign=middle;" edge="1" parent="1" source="p1n32" target="p1n41">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e8" value="④ 锁档→定档（仅丙方，其余锁保持）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1n41" target="p1n51">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e9" value="签署后收合同金/尾款" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;labelPosition=left;verticalLabelPosition=middle;align=right;verticalAlign=middle;" edge="1" parent="1" source="p1n32" target="p1n61">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1250" y="120" />
+              <mxPoint x="1250" y="450" />
+            </Array>
+            <mxPoint x="-120" y="30" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1e10" value="⑤ 确认上户" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p1n41" target="p1n42">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e11" value="⑤ 确认上户" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p1n51" target="p1n52">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e12" value="⑥ 服务完成" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p1n42" target="p1n43">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1e13" value="⑥ 服务完成 → 结算单 JS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p1n52" target="p1n53">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1legend" value="颜色：蓝=订单 紫=合同 橙=档期 绿=收款 ｜ ①锁档与②定金收款不分先后，均发生在意向订单期；定档非手动，由④签署成功自动驱动（排期页「定档」=运营侧确认入口）；异常与回退见第2页" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="520" width="1360" height="30" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram name="异常与回退">
+    <mxGraphModel dx="1422" dy="762" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="850" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p2title" value="异常与回退：签署终止 · 合同取消（不回退） · 锁档时效 · 退款" style="text;html=1;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="900" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p2s1t" value="一、签署中终止（订单/收款/档期均不受影响，订单维持意向订单）" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="700" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p2s1b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="40" y="70" width="1360" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n100" value="签署中" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="60" y="100" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n101" value="撤销&#10;运营撤回流程" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="260" y="100" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n102" value="拒签&#10;E签宝回调" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="460" y="100" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n103" value="过期&#10;签署超时" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="660" y="100" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n104" value="重新发起（第N次）&#10;→ 新草稿/签署中" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="900" y="100" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n105" value="终止态合同仅查看/下载；&#10;订单维持意向订单，&#10;锁档按24h时效自行处理" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1170" y="100" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e101" value="运营撤回" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p2n100" target="p2n101">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e102" value="拒签" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.4;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2n100" target="p2n102">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="112" y="172" />
+              <mxPoint x="525" y="172" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2e103" value="过期" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.6;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2n100" target="p2n103">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="138" y="180" />
+              <mxPoint x="725" y="180" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2e104" value="均可重新发起" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;dashed=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.3;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2n101" target="p2n104">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="325" y="85" />
+              <mxPoint x="960" y="85" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2e105" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2n102" target="p2n104">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="525" y="91" />
+              <mxPoint x="1000" y="91" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2e106" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.7;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2n103" target="p2n104">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="725" y="97" />
+              <mxPoint x="1040" y="97" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2s2t" value="二、完成合同取消（前置条件：订单尚未开始服务；内部单方操作、确认后立即失效；不走E签宝解约）" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="200" width="900" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p2s2b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="40" y="220" width="1360" height="240" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n200" value="完成合同&#10;（核心要素签错：金额/级别/主体/证件）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="60" y="250" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n201" value="订单已开始&#10;服务？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="300" y="240" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n202" value="取消（原因必填 · 签署记录留痕）&#10;合同转「取消」终态 · 解除一单一有效合同排他" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="240" y="360" width="280" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n203" value="档期定档：保持不变&#10;（不回退锁档）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="600" y="360" width="150" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n204" value="订单状态：保持不变&#10;（仍为已签署未服务）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="800" y="360" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n205" value="可重新发起合同&#10;（第 N+1 次签约）&#10;沿用同一定档档期与丙方" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1030" y="360" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n206" value="不可取消：合同维持「完成」有效、订单与档期不回退&#10;费用/级别有误 → 走订单变更；需终止服务 → 走退款流程" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="940" y="240" width="400" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n207" value="取消只作用于合同本身：不回收已收款项（收款挂订单不挂合同）、不动档期与订单状态；重签金额仍须与订单应收对平" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="430" width="800" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e201" value="取消门槛判定" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p2n200" target="p2n201">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e202" value="否 · 尚未开始服务&#10;（意向订单 / 已签署未服务）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p2n201" target="p2n202">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e203" value="不回退" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p2n202" target="p2n203">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e204" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p2n203" target="p2n204">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e205" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p2n204" target="p2n205">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e206" value="是 · 服务中 / 服务完成" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;" edge="1" parent="1" source="p2n201" target="p2n206">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2s3t" value="三、锁档时效与冲突" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="470" width="600" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p2s3b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="40" y="490" width="1360" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n300" value="锁档（24小时时效）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="60" y="510" width="150" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n301" value="空闲&#10;（重新可锁）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="360" y="510" width="150" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n302" value="同一订单可同时锁多名护理人员（备人/候补）；同一人同一时段仅能被一个订单占用（冲突校验拦截）；锁档超24h未签署自动释放，订单回到未锁档状态可再锁" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="560" y="510" width="820" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e301" value="24h超时 / 手动释放" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p2n300" target="p2n301">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2s4t" value="四、退款（基于收款记录，不基于订单状态）" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="600" width="700" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p2s4b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="40" y="620" width="1360" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n400" value="收款单 SK&#10;定金/合同金/预售金/诚意金" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="60" y="650" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n401" value="退款申请 TK&#10;关联收款单·申请即冲减" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="290" y="650" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n402" value="审批中&#10;（预分账同步冻结）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="520" y="650" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n403" value="审核通过？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="700" y="640" width="140" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n404" value="出纳打款 → 退款成功&#10;（易宝 / 线下）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="900" y="650" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n405" value="已拒绝 / 已撤回" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="900" y="730" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n406" value="冲减补回&#10;可分账金额恢复" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="730" width="190" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2n407" value="冲减口径：申请即冲减该笔收款的可分账/可退金额；驳回或撤回时补回。&#10;退款与合同取消互不影响——款项挂在订单上，取消不回收已收款项。" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="60" y="730" width="800" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e401" value="发起退款" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p2n400" target="p2n401">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e402" value="提交审核" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p2n401" target="p2n402">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e403" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" parent="1" source="p2n402" target="p2n403">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e404" value="是 · 通过" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p2n403" target="p2n404">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2e405" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2n403" target="p2n405">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="770" y="760" />
+              <mxPoint x="870" y="760" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2e406" value="自动补回" style="edgeStyle=orthogonalEdgeStyle;rounded=0;jumpStyle=arc;jumpSize=8;orthogonalLoop=1;jettySize=auto;html=1;fontSize=11;" edge="1" parent="1" source="p2n405" target="p2n406">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,2126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>排期表管理</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：排期表管理 */
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+
+    /* 排期表网格 - 月视图 */
+    .schedule-grid { display: flex; flex-direction: column; border: 1px solid var(--pg-border); border-radius: 8px; overflow: hidden; }
+    .grid-header { display: flex; background: var(--pg-bg); border-bottom: 1px solid var(--pg-border); }
+    .grid-header-cell { padding: 12px 8px; font-size: 12px; font-weight: 600; color: var(--pg-text-secondary); text-align: center; border-right: 1px solid var(--pg-border); min-width: 36px; flex: 1; }
+    .grid-header-cell:first-child { min-width: 120px; flex: 0 0 120px; text-align: left; padding-left: 12px; }
+    .grid-header-cell:last-child { border-right: none; }
+    .grid-header-cell .day-num { font-size: 14px; font-weight: 600; color: var(--pg-text); }
+    .grid-header-cell .day-label { font-size: 11px; color: var(--pg-text-secondary); margin-top: 2px; }
+    .grid-header-cell.weekend .day-num { color: var(--pg-danger); }
+    .grid-header-cell.today { background: var(--pg-primary); color: #fff; }
+    .grid-header-cell.today .day-num, .grid-header-cell.today .day-label { color: #fff; }
+
+    .grid-body { display: flex; flex-direction: column; max-height: 600px; overflow-y: auto; }
+    .grid-row { display: flex; border-bottom: 1px solid var(--pg-border); }
+    .grid-row:last-child { border-bottom: none; }
+    .grid-row:hover { background: var(--pg-bg); }
+
+    .grid-cell { padding: 4px; min-height: 50px; border-right: 1px solid var(--pg-border); min-width: 36px; flex: 1; position: relative; }
+    .grid-cell:first-child { min-width: 120px; flex: 0 0 120px; padding: 8px 12px; }
+    .grid-cell:last-child { border-right: none; }
+    .grid-cell.weekend { background: #fafafa; }
+    .grid-cell.today { background: #e6f7ff; }
+
+    /* 人员信息 */
+    .staff-info { display: flex; flex-direction: column; gap: 2px; }
+    .staff-name { font-weight: 600; font-size: 13px; color: var(--pg-text); }
+    .staff-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+    .staff-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--pg-bg); color: var(--pg-text-secondary); }
+    .staff-tag.off { background: #fff1f0; color: #f5222d; border: 1px solid #ffa39e; }
+
+    /* 档期块 */
+    .schedule-block { position: absolute; top: 2px; left: 1px; right: 1px; bottom: 2px; border-radius: 3px; padding: 2px 4px; font-size: 10px; color: #fff; overflow: hidden; cursor: pointer; transition: all .2s; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+    .schedule-block:hover { transform: scale(1.05); box-shadow: 0 2px 8px rgba(0,0,0,.15); z-index: 10; }
+    .schedule-block.locked { background: #fff7e6; border: 1px solid #ffd591; color: #fa8c16; }
+    .schedule-block.booked { background: #e6f7ff; border: 1px solid #91d5ff; color: #1890ff; }
+    .schedule-block.serving { background: #f9f0ff; border: 1px solid #d3adf7; color: #722ed1; }
+    .schedule-block.completed { background: #f6ffed; border: 1px solid #b7eb8f; color: #52c41a; }
+    .schedule-block.leave { background: #f5f5f5; border: 1px solid #d9d9d9; color: #8c8c8c; }
+    .schedule-block.locked.expiring { animation: pulse 2s infinite; border-color: #ff4d4f; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+    .block-title { font-weight: 600; font-size: 10px; }
+    .block-sub { display: none; }
+    .block-customer { font-size: 9px; opacity: 0.9; margin-top: 1px; }
+    .block-countdown { font-size: 9px; color: #ff4d4f; font-weight: 600; margin-top: 1px; }
+
+    /* 月份导航 */
+    .month-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding: 12px 16px; background: var(--pg-bg); border-radius: 8px; }
+    .month-title { font-size: 16px; font-weight: 600; color: var(--pg-text); }
+    .month-actions { display: flex; gap: 8px; }
+
+    /* 视图切换 */
+    .view-switch { display: flex; gap: 4px; margin-left: 16px; }
+    .view-btn { padding: 4px 12px; border: 1px solid var(--pg-border); background: var(--pg-surface); color: var(--pg-text-secondary); font-size: 12px; cursor: pointer; border-radius: 4px; }
+    .view-btn.active { background: var(--pg-primary); color: #fff; border-color: var(--pg-primary); }
+
+    /* 年视图样式 - 参考甘特图排版 */
+    .year-view { margin-top: 16px; }
+    .year-header { display: flex; background: var(--pg-bg); border: 1px solid var(--pg-border); border-bottom: none; border-radius: 8px 8px 0 0; }
+    .year-header-cell { padding: 12px 8px; font-size: 13px; font-weight: 600; color: var(--pg-text); text-align: center; border-right: 1px solid var(--pg-border); min-width: 100px; flex: 1; }
+    .year-header-cell:first-child { min-width: 140px; flex: 0 0 140px; text-align: left; padding-left: 12px; }
+    .year-header-cell:last-child { border-right: none; }
+    .year-header-cell .month-label { font-size: 14px; font-weight: 600; }
+    .year-header-cell .year-label { font-size: 11px; color: var(--pg-text-secondary); font-weight: 400; }
+
+    .year-body { display: flex; flex-direction: column; border: 1px solid var(--pg-border); border-radius: 0 0 8px 8px; overflow: hidden; }
+    .year-row { display: flex; border-bottom: 1px solid var(--pg-border); min-height: 60px; }
+    .year-row:last-child { border-bottom: none; }
+    .year-row:hover { background: var(--pg-bg); }
+
+    .year-cell { border-right: 1px solid var(--pg-border); min-width: 100px; flex: 1; position: relative; padding: 4px; }
+    .year-cell:first-child { min-width: 140px; flex: 0 0 140px; padding: 8px 12px; }
+    .year-cell:last-child { border-right: none; }
+
+    /* 年视图人员信息 */
+    .year-staff-info { display: flex; flex-direction: column; gap: 2px; }
+    .year-staff-name { font-weight: 600; font-size: 13px; color: var(--pg-text); display: flex; align-items: center; gap: 4px; }
+    .year-staff-age { font-size: 11px; color: var(--pg-text-secondary); font-weight: 400; }
+    .year-staff-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+    .year-staff-tag { font-size: 10px; padding: 1px 4px; border-radius: 3px; background: var(--pg-bg); color: var(--pg-text-secondary); }
+    .year-staff-tag.off { background: #fff1f0; color: #f5222d; border: 1px solid #ffa39e; }
+    .year-staff-area { font-size: 11px; color: var(--pg-text-secondary); margin-top: 2px; }
+
+    /* 年视图档期块 - 甘特图风格 */
+    .year-schedule-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 32px; border-radius: 4px; padding: 4px 8px; font-size: 11px; color: #fff; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; justify-content: center; min-width: 80px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .year-schedule-bar:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.2); z-index: 10; }
+    .year-schedule-bar.serving { background: #52c41a; border: 1px solid #389e0d; }
+    .year-schedule-bar.booked { background: #1890ff; border: 1px solid #096dd9; }
+    .year-schedule-bar.locked { background: #fa8c16; border: 1px solid #d46b08; }
+    .year-schedule-bar.completed { background: #52c41a; border: 1px solid #389e0d; }
+    .year-schedule-bar.leave { background: #8c8c8c; border: 1px solid #595959; }
+    .year-schedule-bar.available { background: #d9d9d9; border: 1px solid #bfbfbf; color: #595959; }
+    .year-schedule-bar.continuation::before { content: '续'; position: absolute; left: -2px; top: -2px; background: #ff4d4f; color: #fff; font-size: 9px; padding: 0 3px; border-radius: 2px; }
+
+    .year-bar-title { font-weight: 600; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .year-bar-sub { font-size: 10px; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* 可接状态 */
+    .year-available { display: flex; align-items: center; justify-content: center; height: 100%; color: #52c41a; font-size: 12px; font-weight: 500; }
+
+    /* 请假状态 */
+    .year-leave { display: flex; align-items: center; justify-content: center; height: 100%; color: #8c8c8c; font-size: 12px; }
+
+    /* 状态标签 */
+    .status-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+    .status-badge.locked { background: #fff7e6; color: #fa8c16; }
+    .status-badge.booked { background: #e6f7ff; color: #1890ff; }
+    .status-badge.serving { background: #f9f0ff; color: #722ed1; }
+    .status-badge.completed { background: #f6ffed; color: #52c41a; }
+    .status-badge.leave { background: #f5f5f5; color: #8c8c8c; }
+
+    /* 图例 */
+    .legend-bar { display: flex; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--pg-text-secondary); }
+    .legend-color { width: 16px; height: 16px; border-radius: 4px; }
+
+    /* 操作按钮 */
+    .action-bar { display: flex; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--pg-border); }
+
+    /* 详情面板 */
+    .detail-panel { padding: 16px; background: var(--pg-bg); border-radius: 8px; margin-top: 16px; }
+    .detail-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; color: var(--pg-text); }
+    .detail-row { display: flex; margin-bottom: 8px; font-size: 13px; }
+    .detail-label { width: 80px; color: var(--pg-text-secondary); }
+    .detail-value { flex: 1; color: var(--pg-text); }
+    .order-link { color: var(--pg-primary); cursor: pointer; text-decoration: underline; }
+    .order-link:hover { color: #40a9ff; }
+
+    /* 时间轴 */
+    .timeline { position: relative; padding-left: 20px; }
+    .timeline::before { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--pg-border); }
+    .timeline-item { position: relative; padding-bottom: 16px; }
+    .timeline-item:last-child { padding-bottom: 0; }
+    .timeline-item::before { content: ''; position: absolute; left: -14px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--pg-primary); }
+    .timeline-item.completed::before { background: var(--pg-success); }
+    .timeline-item.current::before { background: var(--pg-warning); box-shadow: 0 0 0 3px rgba(250, 173, 20, .2); }
+    .timeline-item.released::before { background: #ff4d4f; }
+    .timeline-time { font-size: 12px; color: var(--pg-text-secondary); margin-bottom: 2px; }
+    .timeline-content { font-size: 13px; color: var(--pg-text); }
+
+    /* 换人记录 */
+    .change-record { padding: 12px; border: 1px solid var(--pg-border); border-radius: 8px; margin-bottom: 12px; }
+    .change-record.active { border-color: var(--pg-primary); background: #f0f5ff; }
+    .change-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .change-title { font-weight: 600; font-size: 13px; }
+    .change-status { font-size: 11px; padding: 2px 8px; border-radius: 4px; }
+    .change-status.active { background: #e6f7ff; color: #1890ff; }
+    .change-status.inactive { background: #f5f5f5; color: #8c8c8c; }
+    .change-info { font-size: 12px; color: var(--pg-text-secondary); }
+    .change-arrow { color: var(--pg-text-secondary); margin: 0 8px; }
+
+    /* 冲突提示 */
+    .conflict-hint { margin-top: 8px; padding: 8px 12px; background: #fff7e6; border: 1px solid #ffd591; border-radius: 4px; font-size: 12px; color: #fa8c16; }
+    .conflict-hint-title { font-weight: 600; margin-bottom: 4px; }
+    .conflict-item { margin-top: 4px; padding-left: 8px; border-left: 2px solid #ffd591; }
+
+    /* 定档候选列表 */
+    .book-candidate { padding: 10px 12px; border: 1px solid var(--pg-border); border-radius: 6px; margin-bottom: 8px; cursor: pointer; transition: all .2s; }
+    .book-candidate:hover { border-color: var(--pg-primary); background: #f0f5ff; }
+    .book-candidate.selected { border-color: var(--pg-primary); background: #e6f7ff; }
+    .book-candidate-title { font-weight: 600; font-size: 13px; }
+    .book-candidate-info { font-size: 12px; color: var(--pg-text-secondary); margin-top: 4px; }
+
+    /* 找护理人员筛选面板：面板自然高度，底部按钮吸底常驻可见 */
+    .filter-panel { background: var(--pg-bg); border: 1px solid var(--pg-border); border-radius: 8px; }
+    .filter-panel-body { padding: 12px; }
+    .filter-panel-footer { position: sticky; bottom: 0; z-index: 5; padding: 12px; border-top: 1px solid var(--pg-border); display: flex; justify-content: space-between; align-items: center; background: var(--pg-surface); border-radius: 0 0 8px 8px; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
+    .filter-result-count { font-size: 13px; color: var(--pg-text-secondary); }
+    .filter-result-count b { color: var(--pg-primary); font-size: 16px; }
+
+    /* 左侧固定筛选栏 + 右侧排期表布局 */
+    .schedule-layout { display: flex; gap: 16px; align-items: flex-start; }
+    .filter-sidebar { width: 360px; flex-shrink: 0; }
+    .schedule-main { flex: 1; min-width: 0; }
+    .filter-sidebar .filter-group { padding: 8px 10px; margin-bottom: 8px; }
+    .filter-sidebar .filter-group-label { font-size: 12px; margin-bottom: 6px; padding-bottom: 4px; }
+    .filter-sidebar .filter-control-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .filter-sidebar .filter-control-item { display: flex; align-items: center; gap: 6px; }
+    .filter-sidebar .filter-control-item label { font-size: 12px; color: var(--pg-text-secondary); white-space: nowrap; min-width: 52px; }
+    .filter-sidebar .filter-control-item .el-select,
+    .filter-sidebar .filter-control-item .el-input,
+    .filter-sidebar .filter-control-item .el-date-editor { flex: 1; width: auto !important; }
+    .filter-sidebar .filter-input-sm, .filter-sidebar .filter-input-md { width: 100% !important; }
+    .filter-sidebar .filter-input-tags { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+    .filter-sidebar .filter-input-tag { padding: 3px 8px; font-size: 11px; }
+    .filter-sidebar .time-tab { padding: 6px 10px; font-size: 12px; }
+    /* 两列布局：短下拉并排，省纵向空间 */
+    .filter-sidebar .filter-control-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .filter-sidebar .filter-control-2col .filter-control-item { width: 100%; min-width: 0; }
+    .filter-sidebar .filter-control-2col .filter-control-item label { min-width: 48px; }
+
+    /* 筛选条件组 - 卡片式分隔 */
+    .filter-group { background: var(--pg-surface); border: 1px solid var(--pg-border); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+    .filter-group:last-child { margin-bottom: 0; }
+    .filter-group-label { font-size: 13px; font-weight: 600; color: var(--pg-text); margin-bottom: 12px; display: flex; align-items: center; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--pg-border); }
+    .filter-group-label .el-icon { color: var(--pg-primary); font-size: 14px; }
+    /* 可折叠条件组（软偏好默认收起） */
+    .filter-group-label.clickable { cursor: pointer; user-select: none; }
+    .filter-group-label.folded { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .filter-toggle-count { font-size: 11px; font-weight: 400; color: var(--pg-primary); }
+    .filter-toggle-hint { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--pg-text-secondary); display: flex; align-items: center; gap: 2px; }
+    
+    /* 标签行：纯选项标签 */
+    .filter-tag-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .filter-tag-row:last-child { margin-bottom: 0; }
+    
+    /* 控件行：标签+输入控件 */
+    .filter-control-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .filter-control-item { display: flex; align-items: center; gap: 6px; }
+    .filter-control-item label { font-size: 12px; color: var(--pg-text-secondary); white-space: nowrap; }
+    
+    /* 统一输入框宽度 */
+    .filter-input-sm { width: 120px; }
+    .filter-input-md { width: 160px; }
+    .filter-input-lg { width: 200px; }
+    
+    /* 选项标签 */
+    .filter-option { padding: 6px 12px; font-size: 12px; border-radius: 4px; border: 1px solid var(--pg-border); background: var(--pg-surface); cursor: pointer; transition: all 0.2s; user-select: none; }
+    .filter-option:hover { border-color: var(--pg-primary); color: var(--pg-primary); }
+    .filter-option.active { background: var(--pg-primary); color: #fff; border-color: var(--pg-primary); }
+    .filter-option.disabled { opacity: 0.5; cursor: not-allowed; }
+    .filter-option.disabled:hover { border-color: var(--pg-border); color: inherit; }
+
+    /* 日期范围选择器在筛选面板中的样式 */
+    .filter-date-range { display: flex; align-items: center; gap: 8px; }
+    .filter-date-range .el-date-editor { flex: 1; }
+
+    /* 快捷方案 */
+    .quick-schemes { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .quick-scheme { padding: 6px 12px; font-size: 12px; border-radius: 4px; border: 1px dashed var(--pg-border); background: var(--pg-surface); cursor: pointer; transition: all 0.2s; }
+    .quick-scheme:hover { border-color: var(--pg-primary); color: var(--pg-primary); }
+    .quick-scheme.active { border-color: var(--pg-primary); background: #e6f7ff; color: var(--pg-primary); }
+
+    /* 结果预览明细 */
+    .result-preview { margin-top: 12px; padding: 12px; background: var(--pg-surface); border: 1px solid var(--pg-border); border-radius: 6px; font-size: 12px; }
+    .result-preview-title { font-weight: 600; margin-bottom: 8px; }
+    .result-preview-item { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--pg-border); }
+    .result-preview-item:last-child { border-bottom: none; }
+    .result-preview-detail { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--pg-border); }
+    .result-preview-detail-item { font-size: 11px; color: var(--pg-text-secondary); padding: 2px 0; }
+
+    /* 筛选结果列表 */
+    /* 人员行上的占用标注（被容忍的请假/锁档） */
+    .staff-occ-note { font-size: 11px; color: var(--pg-warning); margin-top: 2px; }
+    /* 时间条件 Tab 切换 */
+    .time-tabs { display: flex; gap: 0; margin-bottom: 12px; border-bottom: 1px solid var(--pg-border); }
+    .time-tab { padding: 8px 16px; font-size: 13px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--pg-text-secondary); }
+    .time-tab.active { color: var(--pg-primary); border-bottom-color: var(--pg-primary); font-weight: 600; }
+
+    /* 子区块标题 */
+    .filter-sub-label { font-size: 12px; font-weight: 600; color: var(--pg-text); margin: 12px 0 8px; display: flex; align-items: center; gap: 4px; }
+    .filter-sub-label:first-child { margin-top: 0; }
+
+    /* 结果预览可点数字 */
+    .result-stat-clickable { cursor: pointer; }
+    .result-stat-clickable:hover { text-decoration: underline; }
+    .result-stat-active { text-decoration: underline; font-weight: 600; }
+
+    /* 标签化输入 */
+    .filter-input-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-input-tag { padding: 4px 10px; font-size: 12px; border-radius: 4px; border: 1px solid var(--pg-border); background: var(--pg-surface); cursor: pointer; }
+    .filter-input-tag.active { background: var(--pg-primary); color: #fff; border-color: var(--pg-primary); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+  <script src="schedule-data-center.js"></script>
+  <script src="schedule-seed.js"></script>
+
+  <script>
+    const { ref, computed, watch, onMounted } = Vue;
+
+    // 初始化统一档期数据中心
+    const scheduleDC = new ScheduleDataCenter();
+    
+    // 示例档期与订单详情共用一份种子（schedule-seed.js）
+    initScheduleSampleData(scheduleDC);
+
+    SharedMenu.initPageLayout('schedule-manage', {
+      title: '排期表管理',
+      breadcrumb: '订单管理 / 排期表'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">排期表
+                <span class="head-hint">护理人员档期管理：基于订单锁档 → 合同签署成功自动转定档 → 运营确认上户</span>
+              </span>
+              <div>
+                <el-button type="primary" size="small" @click="showLockDialog">
+                  <el-icon><Lock /></el-icon> 锁档
+                </el-button>
+                <el-button type="success" size="small" @click="showBookDialog" style="margin-left: 8px">
+                  <el-icon><Check /></el-icon> 定档
+                </el-button>
+                <el-button size="small" @click="openLeaveDialog" style="margin-left: 8px">
+                  <el-icon><Calendar /></el-icon> 请假
+                </el-button>
+              </div>
+            </div>
+            <div class="card-body">
+
+              <!-- 图例 -->
+              <div class="legend-bar">
+                <div class="legend-item"><div class="legend-color" style="background:#fff7e6;border:1px solid #ffd591"></div> 锁档（销售临时锁定）</div>
+                <div class="legend-item"><div class="legend-color" style="background:#e6f7ff;border:1px solid #91d5ff"></div> 定档（合同签署成功）</div>
+                <div class="legend-item"><div class="legend-color" style="background:#f9f0ff;border:1px solid #d3adf7"></div> 服务中</div>
+                <div class="legend-item"><div class="legend-color" style="background:#f6ffed;border:1px solid #b7eb8f"></div> 完成（终态）</div>
+                <div class="legend-item"><div class="legend-color" style="background:#f5f5f5;border:1px solid #d9d9d9"></div> 请假</div>
+              </div>
+
+              <!-- 筛选 + 排期表 左右布局 -->
+              <div class="schedule-layout">
+                <!-- 左侧固定筛选栏 -->
+                <div class="filter-sidebar">
+                  <div class="filter-panel">
+                    <div class="filter-panel-body">
+                      <!-- 找人：姓名 + 岗位 -->
+                      <div class="filter-group">
+                        <div class="filter-group-label"><el-icon><User /></el-icon> 找人</div>
+                        <div class="filter-control-row">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>姓名</label>
+                            <el-input v-model="filterForm.name" placeholder="输入姓名，回车直接查排期" size="small" clearable @keyup.enter="applyFilter">
+                              <template #prefix><el-icon><Search /></el-icon></template>
+                            </el-input>
+                          </div>
+                        </div>
+                        <div class="filter-control-row" style="margin-top: 8px;">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>岗位</label>
+                            <el-select v-model="filterForm.job" placeholder="选择岗位" size="small" style="width: 100%;">
+                              <el-option label="月嫂" value="月嫂"></el-option>
+                              <el-option label="育婴师" value="育婴师"></el-option>
+                              <el-option label="养老护工" value="养老护工"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 档期 -->
+                      <div class="filter-group">
+                        <div class="filter-group-label"><el-icon><Calendar /></el-icon> 档期</div>
+                        
+                        <!-- Tab 切换：按预产期算 / 按日期选 -->
+                        <div class="time-tabs">
+                          <div class="time-tab" :class="{ active: timeTab === 'dueDate' }" @click="timeTab = 'dueDate'" v-if="filterForm.job === '月嫂'">按预产期算</div>
+                          <div class="time-tab" :class="{ active: timeTab === 'dateRange' }" @click="timeTab = 'dateRange'">按日期选</div>
+                        </div>
+                        
+                        <!-- 按预产期算（月嫂专属） -->
+                        <div v-if="timeTab === 'dueDate' && filterForm.job === '月嫂'">
+                          <div class="filter-control-row">
+                            <div class="filter-control-item" style="flex: 1;">
+                              <label>预产期</label>
+                              <el-date-picker v-model="dueDate" type="date" size="small" placeholder="选择预产期" value-format="YYYY-MM-DD" style="width: 100%;" />
+                            </div>
+                          </div>
+                          <div class="filter-control-row" style="margin-top: 8px;">
+                            <div class="filter-control-item" style="flex: 1;">
+                              <label>服务天数</label>
+                              <el-input-number v-model="serviceDays" :min="1" :max="90" size="small" controls-position="right" style="width: 100%;" />
+                            </div>
+                            <el-button size="small" type="primary" @click="calcDueDateRange" :disabled="!dueDate" style="flex-shrink: 0; margin-left: 8px;">计算档期</el-button>
+                          </div>
+                          <div v-if="dueDateRangeText" style="margin-top: 8px; font-size: 12px; color: var(--pg-primary);">
+                            {{ dueDateRangeText }}
+                          </div>
+                        </div>
+                        
+                        <!-- 按日期选（通用） -->
+                        <div v-if="timeTab === 'dateRange'">
+                          <div class="filter-control-row">
+                            <div class="filter-control-item" style="flex: 1;">
+                              <label>档期空闲</label>
+                              <el-date-picker v-model="filterForm.freeRange" type="daterange" size="small" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" style="flex: 1;" />
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- 占用容忍：选了档期才有意义；定档与服务中是硬约束，不进选项 -->
+                        <div class="filter-control-row" style="margin-top: 8px;" v-if="filterForm.freeRange && filterForm.freeRange.length === 2">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>可接受占用</label>
+                            <el-select v-model="filterForm.tolerate" placeholder="无（严格空闲）" multiple clearable collapse-tags size="small" style="width: 100%;">
+                              <el-option label="请假" value="leave"></el-option>
+                              <el-option label="锁档" value="locked"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                        <div class="filter-control-row" style="margin-top: 8px;" v-if="filterForm.freeRange && filterForm.freeRange.length === 2 && (filterForm.tolerate || []).length">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>占用上限</label>
+                            <el-select v-model="filterForm.tolerateMax" size="small" style="width: 100%;">
+                              <el-option label="3 天以内" :value="3"></el-option>
+                              <el-option label="5 天以内" :value="5"></el-option>
+                              <el-option label="10 天以内" :value="10"></el-option>
+                              <el-option label="不限" :value="null"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 资历 -->
+                      <div class="filter-group">
+                        <div class="filter-group-label"><el-icon><Briefcase /></el-icon> 资历</div>
+                        <div class="filter-control-2col">
+                          <div class="filter-control-item" v-if="filterForm.job === '月嫂'">
+                            <label>级别</label>
+                            <el-select v-model="filterForm.levels" placeholder="全部" multiple clearable collapse-tags size="small" style="width: 100%;">
+                              <el-option v-for="l in ['Y3','Y4','Y5','Y6','Y7']" :key="l" :label="l" :value="l"></el-option>
+                            </el-select>
+                          </div>
+                          <div class="filter-control-item">
+                            <label>年限</label>
+                            <el-select v-model="workYearsRange" placeholder="不限" clearable size="small" style="width: 100%;" @change="onWorkYearsChange">
+                              <el-option label="1年以下" value="0-1"></el-option>
+                              <el-option label="1-3年" value="1-3"></el-option>
+                              <el-option label="3-5年" value="3-5"></el-option>
+                              <el-option label="5年以上" value="5-"></el-option>
+                            </el-select>
+                          </div>
+                          <div class="filter-control-item">
+                            <label>服务天数</label>
+                            <el-select v-model="filterForm.serviceDaysMin" placeholder="不限" clearable size="small" style="width: 100%;">
+                              <el-option label="100天以下" :value="0"></el-option>
+                              <el-option label="100-500天" :value="100"></el-option>
+                              <el-option label="500天以上" :value="500"></el-option>
+                            </el-select>
+                          </div>
+                          <div class="filter-control-item">
+                            <label>管理老师</label>
+                            <el-select v-model="filterForm.managerTeacher" placeholder="全部" clearable size="small" style="width: 100%;">
+                              <el-option v-for="t in managerTeacherOptions" :key="t" :label="t" :value="t"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 接单能力 -->
+                      <div class="filter-group">
+                        <div class="filter-group-label"><el-icon><Collection /></el-icon> 接单能力</div>
+                        <div class="filter-control-row">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>可接单类型</label>
+                            <el-select v-model="filterForm.orderTypes" placeholder="全部" multiple clearable collapse-tags size="small" style="width: 100%;">
+                              <el-option v-for="o in orderTypeOptions" :key="o" :label="o" :value="o"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                        <div class="filter-control-row" style="margin-top: 8px;">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>专业技能</label>
+                            <el-select v-model="filterForm.skills" placeholder="全部" multiple clearable collapse-tags size="small" style="width: 100%;">
+                              <el-option v-for="s in skillOptions" :key="s" :label="s" :value="s"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                        <div class="filter-control-row" style="margin-top: 8px;">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>证书</label>
+                            <el-select v-model="filterForm.certs" placeholder="全部" multiple clearable collapse-tags size="small" style="width: 100%;">
+                              <el-option v-for="c in certOptions" :key="c" :label="c" :value="c"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 基本条件 -->
+                      <div class="filter-group">
+                        <div class="filter-group-label"><el-icon><Document /></el-icon> 基本条件</div>
+                        <div class="filter-control-2col">
+                          <div class="filter-control-item">
+                            <label>服务区域</label>
+                            <el-select v-model="filterForm.area" placeholder="全部" clearable size="small" style="width: 100%;">
+                              <el-option v-for="a in areaOptions" :key="a" :label="a" :value="a"></el-option>
+                            </el-select>
+                          </div>
+                          <div class="filter-control-item">
+                            <label>学历</label>
+                            <el-select v-model="filterForm.education" placeholder="全部" clearable size="small" style="width: 100%;">
+                              <el-option v-for="e in educationOptions" :key="e" :label="e" :value="e"></el-option>
+                            </el-select>
+                          </div>
+                          <div class="filter-control-item">
+                            <label>合作模式</label>
+                            <el-select v-model="filterForm.employment" placeholder="全部" clearable size="small" style="width: 100%;">
+                              <el-option label="劳务合作" value="劳务合作"></el-option>
+                              <el-option label="员工制" value="员工制"></el-option>
+                            </el-select>
+                          </div>
+                          <div class="filter-control-item">
+                            <label>年龄</label>
+                            <el-select v-model="ageRange" placeholder="不限" clearable size="small" style="width: 100%;" @change="onAgeChange">
+                              <el-option label="35岁以下" value="-35"></el-option>
+                              <el-option label="35-45岁" value="35-45"></el-option>
+                              <el-option label="45岁以上" value="45-"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 软偏好（默认折叠） -->
+                      <div class="filter-group">
+                        <div class="filter-group-label clickable" :class="{ folded: !showSoftPrefs }" @click="showSoftPrefs = !showSoftPrefs">
+                          <el-icon><Star /></el-icon> 软偏好
+                          <span class="filter-toggle-count" v-if="softPrefCount">已选 {{ softPrefCount }} 项</span>
+                          <span class="filter-toggle-hint">{{ showSoftPrefs ? '收起' : '展开' }}<el-icon><component :is="showSoftPrefs ? 'ArrowUp' : 'ArrowDown'" /></el-icon></span>
+                        </div>
+                        <div v-show="showSoftPrefs">
+                        <!-- 客户要求 -->
+                        <div class="filter-sub-label">客户要求</div>
+                        <div class="filter-control-row">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>属相排除</label>
+                            <el-select v-model="filterForm.zodiacExclude" placeholder="无" multiple clearable collapse-tags size="small" style="width: 100%;">
+                              <el-option v-for="z in zodiacOptions" :key="z" :label="z" :value="z"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                        <div class="filter-control-row" style="margin-top: 8px;">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>籍贯偏好</label>
+                            <el-input v-model="filterForm.nativePlace" placeholder="如：湖南" size="small" style="width: 100%;" clearable />
+                          </div>
+                        </div>
+                        <div class="filter-control-row" style="margin-top: 8px;">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>擅长菜系</label>
+                            <el-select v-model="filterForm.cuisines" placeholder="全部" multiple clearable collapse-tags size="small" style="width: 100%;">
+                              <el-option v-for="c in cuisineOptions" :key="c" :label="c" :value="c"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                        
+                        <!-- 人员特质 -->
+                        <div class="filter-sub-label">人员特质</div>
+                        <div class="filter-control-row">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>是否怕宠物</label>
+                            <el-select v-model="filterForm.petFear" placeholder="全部" clearable size="small" style="width: 100%;">
+                              <el-option v-for="p in petFearOptions" :key="p" :label="p" :value="p"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                        <div class="filter-control-row" style="margin-top: 8px;">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>会开车</label>
+                            <el-select v-model="filterForm.hasDriving" placeholder="不限" clearable size="small" style="width: 100%;">
+                              <el-option label="不限" :value="false"></el-option>
+                              <el-option label="会开车" :value="true"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                        <div class="filter-control-row" style="margin-top: 8px;">
+                          <div class="filter-control-item" style="flex: 1;">
+                            <label>语言能力</label>
+                            <el-select v-model="filterForm.languages" placeholder="全部" multiple clearable collapse-tags size="small" style="width: 100%;">
+                              <el-option v-for="l in languageOptions" :key="l" :label="l" :value="l"></el-option>
+                            </el-select>
+                          </div>
+                        </div>
+                        </div>
+                      </div>
+
+                      <!-- 结果预览 -->
+                      <div class="result-preview" v-if="filterForm.freeRange && filterForm.freeRange.length === 2">
+                        <div class="result-preview-title">档期占用预览（候选 {{ freeStats.total }} 人）</div>
+                        <div class="result-preview-item">
+                          <span>空闲</span>
+                          <span style="color: var(--pg-success); font-weight: 600;">{{ freeStats.free }} 人</span>
+                        </div>
+                        <div class="result-preview-item">
+                          <span>含可接受占用</span>
+                          <span class="result-stat-clickable" :class="{ 'result-stat-active': showToleratedDetail }" style="color: var(--pg-warning); font-weight: 600;" @click="showToleratedDetail = !showToleratedDetail">{{ freeStats.tolerated }} 人</span>
+                        </div>
+                        <div class="result-preview-item">
+                          <span>超出容忍 · 不计入</span>
+                          <span style="color: var(--pg-danger); font-weight: 600;">{{ freeStats.blocked }} 人</span>
+                        </div>
+                        <div class="result-preview-detail" v-if="showToleratedDetail && freeStats.detail.length">
+                          <div class="result-preview-detail-item" v-for="d in freeStats.detail" :key="d.name">{{ d.name }}：{{ d.note }}</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="filter-panel-footer">
+                      <span class="filter-result-count">共 <b>{{ filteredStaffForPick.length }}</b> 人符合条件</span>
+                      <div>
+                        <el-button size="small" @click="resetFilter">清空条件</el-button>
+                        <el-button type="primary" size="small" @click="applyFilter" style="margin-left: 8px;">应用到排期表</el-button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 右侧排期表 -->
+                <div class="schedule-main">
+                  <!-- 视图切换 + 月份导航 -->
+                  <div class="month-nav">
+                    <div style="display: flex; align-items: center;">
+                      <el-button size="small" @click="prevPeriod"><el-icon><ArrowLeft /></el-icon> {{ viewMode === 'month' ? '上月' : '上一年' }}</el-button>
+                      <span class="month-title" style="margin: 0 16px;">{{ currentYear }}年{{ viewMode === 'month' ? currentMonth + '月' : '' }}</span>
+                      <el-button size="small" @click="nextPeriod">{{ viewMode === 'month' ? '下月' : '下一年' }} <el-icon><ArrowRight /></el-icon></el-button>
+                      
+                      <div class="view-switch">
+                        <button class="view-btn" :class="{ active: viewMode === 'month' }" @click="viewMode = 'month'">月视图</button>
+                        <button class="view-btn" :class="{ active: viewMode === 'year' }" @click="viewMode = 'year'">年视图</button>
+                      </div>
+                    </div>
+                    <div class="month-actions">
+                      <el-button size="small" @click="goToday">今天</el-button>
+                    </div>
+                  </div>
+
+                  <!-- 月视图 -->
+                  <div v-if="viewMode === 'month'" class="schedule-grid">
+                    <div class="grid-header">
+                      <div class="grid-header-cell">护理人员</div>
+                      <div class="grid-header-cell" v-for="day in monthDays" :key="day.date" :class="{ weekend: day.isWeekend, today: day.isToday }">
+                        <div class="day-num">{{ day.day }}</div>
+                        <div class="day-label">{{ day.weekLabel }}</div>
+                      </div>
+                    </div>
+                    <div class="grid-body">
+                      <div class="grid-row" v-for="staff in filteredStaff" :key="staff.id">
+                        <div class="grid-cell">
+                          <div class="staff-info">
+                            <div class="staff-name">{{ staff.name }}</div>
+                            <div class="staff-tags">
+                              <span class="staff-tag" v-for="tag in staff.tags" :key="tag.job">{{ tagText(tag) }}</span>
+                              <span class="staff-tag off" v-if="staff.status !== '在册'">{{ staff.status }}</span>
+                            </div>
+                            <div class="staff-occ-note" v-if="staffOccNote(staff.id)">{{ staffOccNote(staff.id) }}</div>
+                          </div>
+                        </div>
+                        <div class="grid-cell" v-for="day in monthDays" :key="day.date" :class="{ weekend: day.isWeekend, today: day.isToday }" @click="handleCellClick(staff, day)">
+                          <el-tooltip v-if="getSchedule(staff.id, day.date)" :content="getScheduleTooltip(staff.id, day.date)" placement="top" :show-after="200">
+                            <div class="schedule-block" 
+                                 :class="[getSchedule(staff.id, day.date).status, { expiring: isLockExpiring(getSchedule(staff.id, day.date)) }]"
+                                 @click.stop="showScheduleDetail(staff, getSchedule(staff.id, day.date))">
+                              <div class="block-title">{{ getSchedule(staff.id, day.date).title }}</div>
+                              <div class="block-customer" v-if="getSchedule(staff.id, day.date).customer">{{ getSchedule(staff.id, day.date).customer }}</div>
+                              <div class="block-countdown" v-if="isLockExpiring(getSchedule(staff.id, day.date))">剩 {{ getLockRemaining(getSchedule(staff.id, day.date)) }}</div>
+                            </div>
+                          </el-tooltip>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 年视图 - 甘特图风格 -->
+                  <div v-else class="year-view">
+                    <!-- 年视图表头 -->
+                    <div class="year-header">
+                      <div class="year-header-cell">人员</div>
+                      <div class="year-header-cell" v-for="m in 12" :key="m">
+                        <div class="month-label">{{ getMonthLabel(m) }}</div>
+                        <div class="year-label">{{ getYearLabel(m) }}</div>
+                      </div>
+                    </div>
+                    
+                    <!-- 年视图内容 -->
+                    <div class="year-body">
+                      <div class="year-row" v-for="staff in filteredStaff" :key="staff.id">
+                        <div class="year-cell">
+                          <div class="year-staff-info">
+                            <div class="year-staff-name">
+                              {{ staff.name }}
+                              <span class="year-staff-age">({{ staff.age }}岁)</span>
+                            </div>
+                            <div class="year-staff-tags">
+                              <span class="year-staff-tag" v-for="tag in staff.tags" :key="tag.job">{{ tagText(tag) }}</span>
+                              <span class="year-staff-tag off" v-if="staff.status !== '在册'">{{ staff.status }}</span>
+                            </div>
+                            <div class="year-staff-area">{{ staff.area }}</div>
+                            <div class="staff-occ-note" v-if="staffOccNote(staff.id)">{{ staffOccNote(staff.id) }}</div>
+                          </div>
+                        </div>
+                        <div class="year-cell" v-for="m in 12" :key="m" @click="handleYearMonthClick(staff, m)">
+                          <!-- 渲染该月的排期条 -->
+                          <template v-for="bar in getYearMonthBars(staff.id, m)" :key="bar.id">
+                            <div class="year-schedule-bar" 
+                                 :class="[bar.status, { continuation: bar.isContinuation }]"
+                                 :style="getBarStyle(bar)"
+                                 @click.stop="showBarDetail(staff, bar)">
+                              <div class="year-bar-title">{{ bar.title }}</div>
+                              <div class="year-bar-sub">{{ bar.sub }}</div>
+                            </div>
+                          </template>
+                          <!-- 无排期时显示可接 -->
+                          <div v-if="!getYearMonthBars(staff.id, m).length" class="year-available">
+                            {{ getAvailableHint(staff, m) }}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 选中详情（弹窗） -->
+              <el-dialog v-model="detailDialogVisible" title="档期详情" width="640px">
+                <div v-if="selectedSchedule">
+                  <div class="detail-row">
+                    <span class="detail-label">护理人员</span>
+                    <span class="detail-value">{{ selectedSchedule.staffName }}（{{ scheduleTagsText(selectedSchedule) }}）</span>
+                  </div>
+                  <div class="detail-row">
+                    <span class="detail-label">档期状态</span>
+                    <span class="detail-value">
+                      <span class="status-badge" :class="selectedSchedule.status">{{ statusText[selectedSchedule.status] }}</span>
+                    </span>
+                  </div>
+                  <div class="detail-row">
+                    <span class="detail-label">服务周期</span>
+                    <span class="detail-value">{{ selectedSchedule.period }}</span>
+                  </div>
+                  <div class="detail-row" v-if="selectedSchedule.orderNo">
+                    <span class="detail-label">关联订单</span>
+                    <span class="detail-value">
+                      <span class="order-link" @click="goToOrder(selectedSchedule.orderNo)">{{ selectedSchedule.orderNo }}</span>
+                    </span>
+                  </div>
+                  <div class="detail-row" v-if="selectedSchedule.customer">
+                    <span class="detail-label">客户</span>
+                    <span class="detail-value">{{ selectedSchedule.customer }}</span>
+                  </div>
+                  <div class="detail-row" v-if="selectedSchedule.status === 'leave'">
+                    <span class="detail-label">请假原因</span>
+                    <span class="detail-value">{{ selectedSchedule.remark || '—' }}</span>
+                  </div>
+                  <div class="detail-row" v-if="selectedSchedule.lockTime">
+                    <span class="detail-label">锁档时间</span>
+                    <span class="detail-value">{{ fmtWhen(selectedSchedule.lockTime) }}<template v-if="selectedSchedule.status === 'locked' && selectedSchedule.lockExpireAt">（有效至 {{ formatTime(selectedSchedule.lockExpireAt) }}，剩 {{ getLockRemaining(selectedSchedule) }}）</template></span>
+                  </div>
+                  <div class="detail-row" v-if="selectedSchedule.bookTime">
+                    <span class="detail-label">定档时间</span>
+                    <span class="detail-value">{{ fmtWhen(selectedSchedule.bookTime) }}</span>
+                  </div>
+                  <div class="detail-row" v-if="selectedSchedule.startServiceTime">
+                    <span class="detail-label">上户时间</span>
+                    <span class="detail-value">{{ fmtWhen(selectedSchedule.startServiceTime) }}</span>
+                  </div>
+                  <div class="detail-row" v-if="selectedSchedule.completeTime">
+                    <span class="detail-label">下户时间</span>
+                    <span class="detail-value">{{ fmtWhen(selectedSchedule.completeTime) }}</span>
+                  </div>
+
+                  <!-- 档期历史 -->
+                  <div class="detail-row" v-if="scheduleHistory.length">
+                    <span class="detail-label">状态历史</span>
+                    <span class="detail-value">
+                      <div class="timeline" style="margin-top: 8px;">
+                        <div class="timeline-item" v-for="h in scheduleHistory" :key="h.id" :class="{ completed: h.toStatus === 'completed', current: h.toStatus === selectedSchedule.status, released: h.toStatus === 'deleted' }">
+                          <div class="timeline-time">{{ formatTime(h.createdAt) }}</div>
+                          <div class="timeline-content">{{ h.reason }}（{{ h.operator }}）</div>
+                        </div>
+                      </div>
+                    </span>
+                  </div>
+
+                  <!-- 操作按钮 -->
+                  <div class="action-bar" v-if="selectedSchedule.status === 'locked'">
+                    <el-button type="success" size="small" @click="confirmBook">确认定档（客户已付定金+签合同）</el-button>
+                    <el-button size="small" @click="releaseLock">释放锁档</el-button>
+                  </div>
+                  <div class="action-bar" v-if="selectedSchedule.status === 'booked'">
+                    <el-button type="primary" size="small" @click="startService">确认上户（开始服务）</el-button>
+                    <el-button type="warning" size="small" @click="showChangeStaff">换人（服务前）</el-button>
+                  </div>
+                  <div class="action-bar" v-if="selectedSchedule.status === 'serving'">
+                    <el-button type="success" size="small" @click="completeService">确认下户（服务结束）</el-button>
+                    <el-button type="warning" size="small" @click="showChangeStaff">换人（服务中）</el-button>
+                  </div>
+                  <div class="action-bar" v-if="selectedSchedule.status === 'leave'">
+                    <el-button size="small" @click="endLeave">结束请假</el-button>
+                  </div>
+                </div>
+              </el-dialog>
+
+              <!-- 换人记录（弹窗） -->
+              <el-dialog v-model="relationsDialogVisible" title="订单档期记录" width="480px">
+                <div v-if="selectedSchedule && selectedSchedule.orderNo">
+                  <div v-for="rel in orderScheduleRelations" :key="rel.id" class="change-record" :class="{ active: rel.isActive }">
+                    <div class="change-header">
+                      <span class="change-title">{{ rel.staffName }}</span>
+                      <span class="change-status" :class="{ active: rel.isActive, inactive: !rel.isActive }">
+                        {{ rel.isActive ? '当前服务' : '已结束' }}
+                      </span>
+                    </div>
+                    <div class="change-info">
+                      {{ rel.startDate }} ~ {{ rel.endDate }}（{{ rel.days }}天）
+                    </div>
+                  </div>
+                </div>
+              </el-dialog>
+
+            </div>
+          </div>
+
+          <!-- 锁档对话框：锁档必须基于订单（意向订单且已收定金） -->
+          <el-dialog v-model="lockDialogVisible" title="锁档（基于订单）" width="500px">
+            <el-form :model="lockForm" label-width="100px">
+              <el-form-item label="关联订单" required>
+                <el-select v-model="lockForm.orderNo" placeholder="选择意向订单（已收定金）" filterable style="width: 100%">
+                  <el-option v-for="o in lockableOrders" :key="o.orderNo" :label="o.orderNo + '（' + o.customer + ' · ' + o.biz + '）'" :value="o.orderNo"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="护理人员" required>
+                <el-select v-model="lockForm.staffId" placeholder="选择护理人员" style="width: 100%" @change="checkLockConflict">
+                  <el-option v-for="s in activeStaff" :key="s.id" :label="s.name + '（' + tagsText(s.tags) + '）'" :value="s.id"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="服务周期" required>
+                <el-date-picker v-model="lockForm.period" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 100%" @change="checkLockConflict" />
+              </el-form-item>
+              <el-form-item label="备注">
+                <el-input v-model="lockForm.remark" type="textarea" :rows="2" placeholder="备注信息"></el-input>
+              </el-form-item>
+              <div style="font-size: 12px; color: var(--el-text-color-secondary); padding-left: 100px">
+                客户随关联订单自动带出；同一订单可同时锁档多名护理人员；锁档 24 小时内有效，合同签署成功后自动转定档。
+              </div>
+              <!-- 冲突提示 -->
+              <div v-if="lockConflictHint" class="conflict-hint" style="margin-left: 100px; margin-top: 8px;">
+                <div class="conflict-hint-title">档期冲突提醒</div>
+                <div v-for="(c, i) in lockConflictHint" :key="i" class="conflict-item">{{ c }}</div>
+              </div>
+            </el-form>
+            <template #footer>
+              <el-button @click="lockDialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmLock" :disabled="!!lockConflictHint">确认锁档</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 定档对话框 -->
+          <el-dialog v-model="bookDialogVisible" title="定档确认" width="560px">
+            <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 16px">
+              <template #title>定档口径</template>
+              <div style="font-size: 13px; margin-top: 8px">
+                <div>· 定档由三方合同签署成功（E签宝回调/线下补录）自动触发：锁档转定档、订单转「已签署未服务」</div>
+                <div>· 本页「定档」为运营侧确认入口：从下方列表选择已签署成功的锁档档期，确认后自动转定档</div>
+              </div>
+            </el-alert>
+            <div v-if="bookCandidates.length === 0" style="text-align: center; padding: 24px; color: var(--pg-text-secondary);">
+              暂无待确认的锁档档期
+            </div>
+            <div v-else>
+              <div v-for="c in bookCandidates" :key="c.id" class="book-candidate" :class="{ selected: bookForm.scheduleId === c.id }" @click="bookForm.scheduleId = c.id; bookForm.orderNo = c.orderNo;">
+                <div class="book-candidate-title">{{ c.staffName }} · {{ c.period }}</div>
+                <div class="book-candidate-info">订单 {{ c.orderNo }} · 客户 {{ c.customer }} · 锁档于 {{ fmtWhen(c.lockTime) }}</div>
+              </div>
+            </div>
+            <template #footer>
+              <el-button @click="bookDialogVisible = false">取消</el-button>
+              <el-button type="success" @click="confirmBook" :disabled="!bookForm.scheduleId">确认定档</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 换人对话框 -->
+          <el-dialog v-model="changeStaffDialogVisible" :title="changeStaffTitle" width="560px">
+            <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 16px">
+              <template #title>换人说明</template>
+              <div style="font-size: 13px; margin-top: 8px">
+                <div v-if="selectedSchedule?.status === 'booked'">
+                  · 服务前换人：原护理人员不结算，新护理人员按完整服务周期结算
+                </div>
+                <div v-else>
+                  · 服务中换人：原护理人员按实际上户天数结算，新护理人员从接手之日起计算
+                </div>
+                <div>· 原档期直接删除，新档期关联同一订单</div>
+              </div>
+            </el-alert>
+            <el-form :model="changeStaffForm" label-width="100px">
+              <el-form-item label="原护理人员">
+                <span>{{ selectedSchedule?.staffName }}（{{ selectedSchedule?.period }}）</span>
+              </el-form-item>
+              <el-form-item label="新护理人员" required>
+                <el-select v-model="changeStaffForm.newStaffId" placeholder="选择新护理人员" style="width: 100%" @change="checkChangeConflict">
+                  <el-option v-for="s in availableStaff" :key="s.id" :label="s.name + '（' + tagsText(s.tags) + '）'" :value="s.id"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="接手日期" required>
+                <el-date-picker v-model="changeStaffForm.startDate" type="date" placeholder="选择接手日期" style="width: 100%" @change="checkChangeConflict" />
+              </el-form-item>
+              <el-form-item label="服务天数" required>
+                <el-input-number v-model="changeStaffForm.days" :min="1" :max="365" placeholder="天数" style="width: 150px" @change="checkChangeConflict"></el-input-number>
+                <span style="margin-left: 8px; color: var(--pg-text-secondary); font-size: 13px">天</span>
+                <div v-if="selectedSchedule?.status === 'serving'" style="font-size: 12px; color: var(--pg-text-secondary); margin-top: 4px;">
+                  参考：原档期剩余 {{ remainingDays }} 天
+                </div>
+              </el-form-item>
+              <el-form-item label="换人原因">
+                <el-input v-model="changeStaffForm.reason" type="textarea" :rows="2" placeholder="请填写换人原因"></el-input>
+              </el-form-item>
+              <!-- 冲突提示 -->
+              <div v-if="changeConflictHint" class="conflict-hint" style="margin-left: 100px; margin-top: 8px;">
+                <div class="conflict-hint-title">档期冲突提醒</div>
+                <div v-for="(c, i) in changeConflictHint" :key="i" class="conflict-item">{{ c }}</div>
+              </div>
+            </el-form>
+            <template #footer>
+              <el-button @click="changeStaffDialogVisible = false">取消</el-button>
+              <el-button type="warning" @click="confirmChangeStaff" :disabled="!!changeConflictHint">确认换人</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 请假对话框：只占人员档期，不关联订单 -->
+          <el-dialog v-model="leaveDialogVisible" title="登记请假" width="500px">
+            <el-form :model="leaveForm" label-width="100px">
+              <el-form-item label="护理人员" required>
+                <el-select v-model="leaveForm.staffId" placeholder="选择护理人员" style="width: 100%">
+                  <el-option v-for="s in activeStaff" :key="s.id" :label="s.name + '（' + tagsText(s.tags) + '）'" :value="s.id"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="请假日期" required>
+                <el-date-picker v-model="leaveForm.period" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" style="width: 100%" />
+              </el-form-item>
+              <el-form-item label="请假原因">
+                <el-input v-model="leaveForm.remark" type="textarea" :rows="2" placeholder="如：家中有事 / 身体不适"></el-input>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="leaveDialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmLeave">确认请假</el-button>
+            </template>
+          </el-dialog>
+
+        </div>
+      `,
+      setup() {
+        // 护理人员行 = 护理人员档案派生（岗位 · 当前级别，唯一源 shared-data.js）
+        const staffList = ref(SharedData.scheduleStaffView());
+        // 可派单人员 = 工作状态「在册」，锁档与换人候选只用这份
+        const activeStaff = computed(() => staffList.value.filter(s => s.status === '在册'));
+
+        // 档期唯一数据源 = scheduleDC（统一档期数据中心）。月视图按天单元由 DC 记录派生，读写同一模型。
+        const dcVersion = ref(0); // DC 为非响应式类实例，用版本号触发视图刷新
+        const statusTitle = (st) => ({ locked: '锁档', booked: '定档', serving: '服务中', completed: '完成', leave: '请假' }[st] || st);
+        const schedules = computed(() => {
+          dcVersion.value; // 建立响应式依赖
+          const cells = [];
+          const y = currentYear.value, m = currentMonth.value;
+          const dim = new Date(y, m, 0).getDate();
+          scheduleDC.schedules.forEach((sc) => {
+            if (!sc || !sc.startDate || !sc.endDate) return;
+            for (let d = 1; d <= dim; d++) {
+              const date = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+              if (sc.startDate <= date && sc.endDate >= date) {
+                cells.push({ id: sc.id, staffId: sc.staffId, staffName: sc.staffName, staffTags: sc.staffTags, date, status: sc.status, title: statusTitle(sc.status), sub: (sc.customer || '') + (sc.orderNo ? ' · ' + sc.orderNo : ''), period: sc.period, orderNo: sc.orderNo, orderId: sc.orderId, customer: sc.customer, lockTime: sc.lockTime, lockExpireAt: sc.lockExpireAt, bookTime: sc.bookTime, startServiceTime: sc.startServiceTime, completeTime: sc.completeTime, startDate: sc.startDate, endDate: sc.endDate, days: sc.days, biz: sc.biz, jobSnapshot: sc.jobSnapshot, levelSnapshot: sc.levelSnapshot, remark: sc.remark });
+              }
+            }
+          });
+          return cells;
+        });
+        // 年视图排期条：同样由 DC 派生，跨月自动切条
+        const yearScheduleBars = computed(() => {
+          dcVersion.value;
+          const bars = [];
+          scheduleDC.schedules.forEach((sc) => {
+            if (!sc || !sc.startDate || !sc.endDate) return;
+            const start = new Date(sc.startDate + 'T00:00:00');
+            const end = new Date(sc.endDate + 'T00:00:00');
+            if (isNaN(start.getTime()) || isNaN(end.getTime())) return;
+            let cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+            let isFirst = true;
+            while (cursor <= end) {
+              const y = cursor.getFullYear();
+              const m = cursor.getMonth() + 1;
+              const dim = new Date(y, m, 0).getDate();
+              const from = (start.getFullYear() === y && start.getMonth() + 1 === m) ? start.getDate() : 1;
+              const to = (end.getFullYear() === y && end.getMonth() + 1 === m) ? end.getDate() : dim;
+              if (from <= to) {
+                bars.push({
+                  id: sc.id + '-' + y + '-' + m, staffId: sc.staffId, staffName: sc.staffName,
+                  year: y, month: m, startDay: from, endDay: to, status: sc.status,
+                  title: statusTitle(sc.status),
+                  sub: (sc.customer || '') + (sc.orderNo ? ' · ' + sc.orderNo : ''),
+                  period: sc.period, orderNo: sc.orderNo, orderId: sc.orderId, customer: sc.customer,
+                  isContinuation: !isFirst
+                });
+                isFirst = false;
+              }
+              cursor = new Date(y, m, 1);
+            }
+          });
+          return bars;
+        });
+        // 待定档确认订单（已在排期表锁档的意向订单，供运营侧确认入口选择）
+        const pendingOrders = ref([
+          { orderNo: 'DD20260914002', customer: '吴**', staffId: 2 },
+          { orderNo: 'DD20260912007', customer: '周**', staffId: 4 },
+          { orderNo: 'DD20260908003', customer: '陈**', staffId: 3 },
+          { orderNo: 'DD20260916001', customer: '郑**', staffId: 4 }
+        ]);
+
+        // 当前月份
+        const currentYear = ref(2026);
+        const currentMonth = ref(9);
+        const viewMode = ref('year'); // month | year
+
+        // 生成月份日期
+        const monthDays = computed(() => {
+          const year = currentYear.value;
+          const month = currentMonth.value;
+          const daysInMonth = new Date(year, month, 0).getDate();
+          const today = new Date();
+          const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+          
+          const weekLabels = ['日', '一', '二', '三', '四', '五', '六'];
+          const days = [];
+          
+          for (let i = 1; i <= daysInMonth; i++) {
+            const date = new Date(year, month - 1, i);
+            const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+            const dayOfWeek = date.getDay();
+            
+            days.push({
+              day: i,
+              date: dateStr,
+              weekLabel: weekLabels[dayOfWeek],
+              isWeekend: dayOfWeek === 0 || dayOfWeek === 6,
+              isToday: dateStr === todayStr
+            });
+          }
+          
+          return days;
+        });
+
+        // 年视图：获取月份标签
+        const getMonthLabel = (m) => {
+          const month = (currentMonth.value + m - 1) % 12 || 12;
+          return `${String(month).padStart(2, '0')}月`;
+        };
+
+        // 年视图：获取年份标签
+        const getYearLabel = (m) => {
+          const month = (currentMonth.value + m - 1) % 12 || 12;
+          const yearOffset = Math.floor((currentMonth.value + m - 2) / 12);
+          return `${currentYear.value + yearOffset}年`;
+        };
+
+        // 年视图：获取某人员某月的排期条
+        const getYearMonthBars = (staffId, monthIndex) => {
+          const targetMonth = (currentMonth.value + monthIndex - 1) % 12 || 12;
+          const yearOffset = Math.floor((currentMonth.value + monthIndex - 2) / 12);
+          const targetYear = currentYear.value + yearOffset;
+          
+          return yearScheduleBars.value.filter(bar => {
+            if (bar.staffId !== staffId) return false;
+            // 检查排期是否在该年份该月份
+            return bar.month === targetMonth && bar.year === targetYear;
+          });
+        };
+
+        // 年视图：计算排期条样式
+        const getBarStyle = (bar) => {
+          const daysInMonth = new Date(bar.year || currentYear.value, bar.month, 0).getDate();
+          const startPercent = ((bar.startDay - 1) / daysInMonth) * 100;
+          const widthPercent = ((bar.endDay - bar.startDay + 1) / daysInMonth) * 100;
+          
+          return {
+            left: `${startPercent}%`,
+            width: `${widthPercent}%`
+          };
+        };
+
+        // 年视图：点击排期条（映射回数据中心记录，保证操作走同一模型）
+        const showBarDetail = (staff, bar) => {
+          let dc = null;
+          scheduleDC.schedules.forEach((sc) => {
+            if (dc || sc.staffId !== bar.staffId) return;
+            if (bar.orderNo) { if (sc.orderNo === bar.orderNo) dc = sc; }
+            else if (sc.status === bar.status) dc = sc;
+          });
+          selectedSchedule.value = {
+            id: dc ? dc.id : null,
+            staffId: bar.staffId,
+            staffName: staff.name,
+            staffTags: staff.tags,
+            status: bar.status,
+            period: bar.period,
+            orderNo: bar.orderNo,
+            orderId: dc ? dc.orderId : null,
+            customer: bar.customer,
+            title: bar.title,
+            sub: bar.sub,
+            lockTime: dc ? dc.lockTime : null,
+            lockExpireAt: dc ? dc.lockExpireAt : null,
+            bookTime: dc ? dc.bookTime : null,
+            startServiceTime: dc ? dc.startServiceTime : null,
+            completeTime: dc ? dc.completeTime : null,
+            startDate: dc ? dc.startDate : null,
+            endDate: dc ? dc.endDate : null,
+            days: dc ? dc.days : 0,
+            biz: dc ? dc.biz : '',
+            jobSnapshot: dc ? dc.jobSnapshot : '',
+            levelSnapshot: dc ? dc.levelSnapshot : '',
+            remark: dc ? dc.remark : ''
+          };
+          scheduleHistory.value = dc ? scheduleDC.getScheduleHistory(dc.id) : [];
+          orderScheduleRelations.value = (dc && dc.orderId) ? scheduleDC.getOrderScheduleRelations(dc.orderId) : [];
+          detailDialogVisible.value = true;
+        };
+
+        // 跳转到订单详情
+        const goToOrder = (orderNo) => {
+          window.location.href = 'order-manage.html?openOrderNo=' + encodeURIComponent(orderNo);
+        };
+
+        // 年视图：点击月份单元格
+        const handleYearMonthClick = (staff, monthIndex) => {
+          const targetMonth = (currentMonth.value + monthIndex - 1) % 12 || 12;
+          const yearOffset = Math.floor((currentMonth.value + monthIndex - 2) / 12);
+          const targetYear = currentYear.value + yearOffset;
+          
+          // 切换到该月的月视图
+          currentYear.value = targetYear;
+          currentMonth.value = targetMonth;
+          viewMode.value = 'month';
+          
+          // 如果该月无排期，自动打开锁档弹窗并预填
+          const bars = getYearMonthBars(staff.id, monthIndex);
+          if (!bars.length && staff.status === '在册') {
+            const firstDay = `${targetYear}-${String(targetMonth).padStart(2, '0')}-01`;
+            const lastDay = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${new Date(targetYear, targetMonth, 0).getDate()}`;
+            lockForm.value = { orderNo: '', staffId: staff.id, period: [firstDay, lastDay], remark: '' };
+            lockConflictHint.value = null;
+            lockDialogVisible.value = true;
+          }
+        };
+
+        // 月份/年份导航
+        const prevPeriod = () => {
+          if (viewMode.value === 'month') {
+            if (currentMonth.value === 1) {
+              currentMonth.value = 12;
+              currentYear.value--;
+            } else {
+              currentMonth.value--;
+            }
+          } else {
+            currentYear.value--;
+          }
+        };
+        const nextPeriod = () => {
+          if (viewMode.value === 'month') {
+            if (currentMonth.value === 12) {
+              currentMonth.value = 1;
+              currentYear.value++;
+            } else {
+              currentMonth.value++;
+            }
+          } else {
+            currentYear.value++;
+          }
+        };
+        const goToday = () => {
+          const today = new Date();
+          currentYear.value = today.getFullYear();
+          currentMonth.value = today.getMonth() + 1;
+        };
+
+        const statusText = {
+          locked: '锁档',
+          booked: '定档',
+          serving: '服务中',
+          completed: '完成',
+          leave: '请假'
+        };
+
+        // 找护理人员：筛选面板（默认选中月嫂岗位）
+        const filterForm = ref({
+          job: '月嫂',
+          name: '',
+          freeRange: [],
+          tolerate: [],
+          tolerateMax: 3,
+          area: '',
+          levels: [],
+          workYearsMin: null,
+          workYearsMax: null,
+          serviceDaysMin: null,
+          orderTypes: [],
+          skills: [],
+          certs: [],
+          education: '',
+          ageMin: null,
+          ageMax: null,
+          employment: '',
+          zodiacExclude: [],
+          nativePlace: '',
+          petFear: '',
+          hasDriving: false,
+          cuisines: [],
+          languages: []
+        });
+
+        // 软偏好默认折叠，收起时只在标题上显示已选项数
+        const showSoftPrefs = ref(false);
+        const softPrefCount = computed(() => {
+          const f = filterForm.value;
+          let n = 0;
+          if ((f.zodiacExclude || []).length) n++;
+          if (f.nativePlace) n++;
+          if ((f.cuisines || []).length) n++;
+          if (f.petFear) n++;
+          if (f.hasDriving) n++;
+          if ((f.languages || []).length) n++;
+          return n;
+        });
+
+        // 筛选选项字典（从 shared-data 取）
+        const F = SharedData.STAFF_FIELDS;
+        const orderTypeOptions = computed(() => {
+          const job = filterForm.value.job;
+          return job ? (F.orderTypeOptions[job] || []) : [];
+        });
+        const skillOptions = computed(() => {
+          const job = filterForm.value.job;
+          return job ? SharedData.skillCandidatesOf(job) : [];
+        });
+        const zodiacOptions = computed(() => F.zodiacs || []);
+        const cuisineOptions = computed(() => F.cuisineOptions || []);
+        const languageOptions = computed(() => F.languages || []);
+        const educationOptions = computed(() => F.educations || []);
+        // 服务区域字典：档案 area 形如「上海 · 浦东/徐汇」，拆成城市 + 区县候选，避免手输拼不中
+        const areaOptions = computed(() => {
+          const cities = new Set(), districts = new Set();
+          SharedData.staffList().forEach(s => {
+            const raw = (s.area || '').trim();
+            if (!raw) return;
+            const [city, rest] = raw.split('·');
+            if (city && city.trim()) cities.add(city.trim());
+            (rest || '').split(/[\/、,，]/).forEach(d => { if (d.trim()) districts.add(d.trim()); });
+          });
+          return [...cities].sort().concat([...districts].sort());
+        });
+        const certOptions = computed(() => {
+          const job = filterForm.value.job;
+          return job ? (F.certOptions[job] || []) : [];
+        });
+        const petFearOptions = computed(() => F.petFearOptions || []);
+        const managerTeacherOptions = computed(() => {
+          const teachers = new Set();
+          SharedData.staffList().forEach(s => {
+            (s.jobs || []).forEach(j => {
+              const t = (s.profiles?.[j] || {}).managerTeacher;
+              if (t) teachers.add(t);
+            });
+          });
+          return [...teachers].sort();
+        });
+
+        const resetFilter = () => {
+          filterForm.value = {
+            job: '月嫂', name: '', freeRange: [], tolerate: [], tolerateMax: 3,
+            area: '', levels: [], workYearsMin: null, workYearsMax: null,
+            serviceDaysMin: null, orderTypes: [], skills: [], certs: [], education: '',
+            ageMin: null, ageMax: null, employment: '',
+            zodiacExclude: [], nativePlace: '', petFear: '', hasDriving: false,
+            cuisines: [], languages: []
+          };
+          timeTab.value = 'dueDate';
+          filteredStaffOverride.value = null;
+        };
+
+        // 筛选结果
+        // 人级字段索引：scheduleStaffView 只带 id/name/phone/status/employment/age/area/tags，
+        // 学历/属相/籍贯/宠物/开车/菜系/语言 要回原始档案取
+        const staffArchiveById = computed(() => {
+          const m = new Map();
+          SharedData.staffList().forEach(x => m.set(x.id, x));
+          return m;
+        });
+
+        // 期间占用：按状态分别计天；定档/服务中是硬约束，不进容忍选项
+        const occupancyOf = (staffId, start, end) => {
+          dcVersion.value; // DC 非响应式，锁档/释放后靠版本号驱动重算
+          const s = new Date(start), e = new Date(end);
+          let leaveDays = 0, lockedDays = 0, hard = false;
+          scheduleDC.getStaffSchedules(staffId).forEach(sc => {
+            if (!sc.startDate || !sc.endDate || sc.status === 'completed') return;
+            const os = new Date(sc.startDate) > s ? new Date(sc.startDate) : s;
+            const oe = new Date(sc.endDate) < e ? new Date(sc.endDate) : e;
+            if (os > oe) return;
+            const days = Math.ceil((oe - os) / 86400000) + 1;
+            if (sc.status === 'leave') leaveDays += days;
+            else if (sc.status === 'locked') lockedDays += days;
+            else hard = true;
+          });
+          return { leaveDays, lockedDays, hard, days: leaveDays + lockedDays };
+        };
+
+        // 占用能否被当前容忍设置放过：类型要对得上，合计天数不超上限
+        const occAccepted = (occ) => {
+          if (occ.hard) return false;
+          if (occ.days === 0) return true;
+          const f = filterForm.value;
+          const tol = f.tolerate || [];
+          if (occ.leaveDays > 0 && !tol.includes('leave')) return false;
+          if (occ.lockedDays > 0 && !tol.includes('locked')) return false;
+          if (f.tolerateMax !== null && occ.days > f.tolerateMax) return false;
+          return true;
+        };
+
+        const occNote = (occ) => {
+          const parts = [];
+          if (occ.leaveDays) parts.push('请假 ' + occ.leaveDays + ' 天');
+          if (occ.lockedDays) parts.push('锁档 ' + occ.lockedDays + ' 天');
+          return parts.join(' · ');
+        };
+
+        // 结果列表标注：选了档期且该人确有被放过的占用时才出字
+        const staffOccNote = (staffId) => {
+          const f = filterForm.value;
+          if (!f.freeRange || f.freeRange.length !== 2) return '';
+          return occNote(occupancyOf(staffId, f.freeRange[0], f.freeRange[1]));
+        };
+
+        // 条件匹配：ignoreDate=true 时不判档期，用作占用预览的分母
+        const matchStaff = (s, ignoreDate) => {
+          const f = filterForm.value;
+          // 硬门槛：状态必须在册
+          if (s.status !== '在册') return false;
+          // 岗位（scheduleStaffView 没有 jobs 字段，用 tags 代替）
+          const staffJobs = (s.tags || []).map(t => t.job);
+          if (f.job && !staffJobs.includes(f.job)) return false;
+          // 姓名：模糊匹配，输入一个字即可收窄
+          if (f.name && !(s.name || '').includes(f.name.trim())) return false;
+          // 档期：定档/服务中直接排除；请假与锁档按「可接受占用」放行
+          if (!ignoreDate && f.freeRange && f.freeRange.length === 2) {
+            if (!occAccepted(occupancyOf(s.id, f.freeRange[0], f.freeRange[1]))) return false;
+          }
+          const full = staffArchiveById.value.get(s.id) || {};
+          const profiles = full.profiles || {};
+          // 服务区域
+          if (f.area && !(s.area || '').includes(f.area)) return false;
+          // 级别
+          if (f.levels && f.levels.length) {
+            const match = staffJobs.some(j => f.levels.includes((profiles[j] || {}).serviceLevel));
+            if (!match) return false;
+          }
+          // 岗位年限
+          if (f.workYearsMin !== null || f.workYearsMax !== null) {
+            const years = Math.max(...staffJobs.map(j => {
+              const wy = (profiles[j] || {}).workYears || '';
+              const m = wy.match(/(\d+)/);
+              return m ? parseInt(m[1]) : 0;
+            }), 0);
+            if (f.workYearsMin !== null && years < f.workYearsMin) return false;
+            if (f.workYearsMax !== null && years > f.workYearsMax) return false;
+          }
+          // 已服务天数
+          if (f.serviceDaysMin !== null) {
+            const days = Math.max(...staffJobs.map(j => (profiles[j] || {}).serviceDays || 0), 0);
+            if (days < f.serviceDaysMin) return false;
+          }
+          // 可接单类型
+          if (f.orderTypes && f.orderTypes.length) {
+            const match = staffJobs.some(j => {
+              const ots = (profiles[j] || {}).orderTypes || [];
+              return f.orderTypes.some(ot => ots.includes(ot));
+            });
+            if (!match) return false;
+          }
+          // 专业技能
+          if (f.skills && f.skills.length) {
+            const match = staffJobs.some(j => {
+              const sk = (profiles[j] || {}).skills || [];
+              return f.skills.some(k => sk.includes(k));
+            });
+            if (!match) return false;
+          }
+          // 证书（跟岗位走：命中任一岗位的证书即可）
+          if (f.certs && f.certs.length) {
+            const match = staffJobs.some(j => {
+              const cs = ((profiles[j] || {}).certs || []).map(c => (typeof c === 'string' ? c : c.name));
+              return f.certs.some(c => cs.includes(c));
+            });
+            if (!match) return false;
+          }
+          // 学历
+          if (f.education && full.education !== f.education) return false;
+          // 年龄
+          if (f.ageMin !== null || f.ageMax !== null) {
+            const age = s.age || 0;
+            if (f.ageMin !== null && age < f.ageMin) return false;
+            if (f.ageMax !== null && age > f.ageMax) return false;
+          }
+          // 合作模式
+          if (f.employment && s.employment !== f.employment) return false;
+          // 管理老师
+          if (f.managerTeacher) {
+            const match = staffJobs.some(j => (profiles[j] || {}).managerTeacher === f.managerTeacher);
+            if (!match) return false;
+          }
+          // 属相排除
+          if (f.zodiacExclude && f.zodiacExclude.length && f.zodiacExclude.includes(full.zodiac)) return false;
+          // 籍贯偏好
+          if (f.nativePlace && !(full.nativePlace || '').includes(f.nativePlace)) return false;
+          // 是否怕宠物
+          if (f.petFear && full.petFear !== f.petFear) return false;
+          // 会开车
+          if (f.hasDriving && !(full.driving || '').includes('有')) return false;
+          // 擅长菜系
+          if (f.cuisines && f.cuisines.length) {
+            const match = f.cuisines.some(c => (full.cuisines || []).includes(c));
+            if (!match) return false;
+          }
+          // 语言能力
+          if (f.languages && f.languages.length) {
+            const match = f.languages.some(l => (full.languages || []).includes(l));
+            if (!match) return false;
+          }
+          return true;
+        };
+
+        // 候选集：命中除档期外的全部条件
+        const filterCandidates = computed(() => staffList.value.filter(s => matchStaff(s, true)));
+        // 筛选结果：候选集里档期能放过的人；真空闲排前，带占用的按占用天数升序垫后
+        const filteredStaffForPick = computed(() => {
+          const list = staffList.value.filter(s => matchStaff(s, false));
+          const f = filterForm.value;
+          if (!f.freeRange || f.freeRange.length !== 2) return list;
+          return list
+            .map(s => ({ s, d: occupancyOf(s.id, f.freeRange[0], f.freeRange[1]).days }))
+            .sort((a, b) => a.d - b.d)
+            .map(x => x.s);
+        });
+
+        // 时间条件 Tab（默认显示预产期速算，因默认选中月嫂）
+        const timeTab = ref('dueDate');
+        
+        // 占用明细展开
+        const showToleratedDetail = ref(false);
+
+        // 岗位年限下拉映射
+        const workYearsRange = computed({
+          get: () => {
+            const f = filterForm.value;
+            if (f.workYearsMin === null && f.workYearsMax === null) return '';
+            if (f.workYearsMin === 0 && f.workYearsMax === 1) return '0-1';
+            if (f.workYearsMin === 1 && f.workYearsMax === 3) return '1-3';
+            if (f.workYearsMin === 3 && f.workYearsMax === 5) return '3-5';
+            if (f.workYearsMin === 5 && f.workYearsMax === null) return '5-';
+            return '';
+          },
+          set: (v) => {
+            if (!v) { filterForm.value.workYearsMin = null; filterForm.value.workYearsMax = null; }
+            else if (v === '0-1') { filterForm.value.workYearsMin = 0; filterForm.value.workYearsMax = 1; }
+            else if (v === '1-3') { filterForm.value.workYearsMin = 1; filterForm.value.workYearsMax = 3; }
+            else if (v === '3-5') { filterForm.value.workYearsMin = 3; filterForm.value.workYearsMax = 5; }
+            else if (v === '5-') { filterForm.value.workYearsMin = 5; filterForm.value.workYearsMax = null; }
+          }
+        });
+        const onWorkYearsChange = (v) => { workYearsRange.value = v; };
+
+        // 年龄下拉映射
+        const ageRange = computed({
+          get: () => {
+            const f = filterForm.value;
+            if (f.ageMin === null && f.ageMax === null) return '';
+            if (f.ageMin === null && f.ageMax === 35) return '-35';
+            if (f.ageMin === 35 && f.ageMax === 45) return '35-45';
+            if (f.ageMin === 45 && f.ageMax === null) return '45-';
+            return '';
+          },
+          set: (v) => {
+            if (!v) { filterForm.value.ageMin = null; filterForm.value.ageMax = null; }
+            else if (v === '-35') { filterForm.value.ageMin = null; filterForm.value.ageMax = 35; }
+            else if (v === '35-45') { filterForm.value.ageMin = 35; filterForm.value.ageMax = 45; }
+            else if (v === '45-') { filterForm.value.ageMin = 45; filterForm.value.ageMax = null; }
+          }
+        });
+        const onAgeChange = (v) => { ageRange.value = v; };
+
+        // 预产期速算
+        const dueDate = ref('');
+        const serviceDays = ref(26);
+        const dueDateRangeText = ref('');
+        
+        const calcDueDateRange = () => {
+          if (!dueDate.value) return;
+          const due = new Date(dueDate.value);
+          // 前5天：预产期前5天开始
+          const start = new Date(due.getTime() - 5 * 86400000);
+          // 后3天：预产期 + 服务天数 + 3天缓冲
+          const end = new Date(due.getTime() + (serviceDays.value + 3) * 86400000);
+          const startStr = start.toISOString().split('T')[0];
+          const endStr = end.toISOString().split('T')[0];
+          filterForm.value.freeRange = [startStr, endStr];
+          dueDateRangeText.value = `档期范围：${startStr} ~ ${endStr}（预产期前5天起，服务${serviceDays.value}天+3天缓冲）`;
+        };
+
+        // 档期占用统计
+        const freeStats = computed(() => {
+          const f = filterForm.value;
+          const cand = filterCandidates.value;
+          if (!f.freeRange || f.freeRange.length !== 2) return { free: 0, tolerated: 0, blocked: 0, detail: [], total: cand.length };
+          const [start, end] = f.freeRange;
+          let free = 0, tolerated = 0, blocked = 0;
+          const detail = [];
+          // 分母＝候选集（命中除档期外的全部条件）：三档相加＝候选数，
+          // 空闲＋含可接受占用＝底部「共 N 人符合条件」，两处走同一个 occAccepted
+          cand.forEach(s => {
+            const occ = occupancyOf(s.id, start, end);
+            if (!occAccepted(occ)) { blocked++; return; }
+            if (occ.days === 0) { free++; return; }
+            tolerated++;
+            detail.push({ name: s.name, note: occNote(occ) });
+          });
+          return { free, tolerated, blocked, detail, total: cand.length };
+        });
+
+        // 应用筛选到排期表（姓名框回车也走这里）
+        const applyFilter = () => {
+          const list = filteredStaffForPick.value;
+          const f = filterForm.value;
+          if (!list.length) {
+            // 空结果不覆盖排期表，并说明是谁把这个人挡掉了
+            const nm = (f.name || '').trim();
+            if (nm) {
+              const loose = SharedData.staffList().filter(s => s.name.includes(nm));
+              ElementPlus.ElMessage.warning(loose.length
+                ? '「' + nm + '」是 ' + loose.map(s => s.name + '（' + (s.jobs || []).join('/') + '·' + s.status + '）').join('、') + '，被岗位或其他条件挡住'
+                : '档案里没有「' + nm + '」这个姓名');
+            } else {
+              ElementPlus.ElMessage.warning('没有符合条件的护理人员');
+            }
+            return false;
+          }
+          filteredStaffOverride.value = new Set(list.map(s => s.id));
+          return true;
+        };
+
+        // 人员标签渲染：「岗位·当前级别」，未定级只显岗位；一人多岗逐岗列出
+        const tagText = (t) => t && t.job ? (t.job + (t.serviceLevel ? '·' + t.serviceLevel : '')) : String(t || '');
+        const tagsText = (arr) => (arr || []).map(tagText).join(' / ');
+        // 有岗位快照就展示快照，避免人员调级后改写历史档期
+        const scheduleTagsText = (s) => s && s.jobSnapshot
+          ? (s.jobSnapshot + (s.levelSnapshot ? '·' + s.levelSnapshot : ''))
+          : tagsText(s && s.staffTags);
+        
+        // 年视图可接提示：显示具体可接日期段
+        const getAvailableHint = (staff, monthIndex) => {
+          const targetMonth = (currentMonth.value + monthIndex - 1) % 12 || 12;
+          const yearOffset = Math.floor((currentMonth.value + monthIndex - 2) / 12);
+          const targetYear = currentYear.value + yearOffset;
+          const daysInMonth = new Date(targetYear, targetMonth, 0).getDate();
+          
+          // 找出该月所有档期占用的日期段
+          const occupied = [];
+          scheduleDC.schedules.forEach((sc) => {
+            if (sc.staffId !== staff.id || !sc.startDate || !sc.endDate) return;
+            const start = new Date(sc.startDate + 'T00:00:00');
+            const end = new Date(sc.endDate + 'T00:00:00');
+            const monthStart = new Date(targetYear, targetMonth - 1, 1);
+            const monthEnd = new Date(targetYear, targetMonth, 0);
+            if (end >= monthStart && start <= monthEnd) {
+              const from = Math.max(1, start.getMonth() + 1 === targetMonth ? start.getDate() : 1);
+              const to = Math.min(daysInMonth, end.getMonth() + 1 === targetMonth ? end.getDate() : daysInMonth);
+              occupied.push({ from, to });
+            }
+          });
+          
+          if (!occupied.length) {
+            const job = staff.tags[0] && staff.tags[0].job;
+            const t = staff.tags.find(x => x.job === job);
+            const levels = t && t.serviceLevel ? t.serviceLevel : '';
+            return levels ? '全月可接 ' + levels : '全月可接';
+          }
+          
+          // 计算可接段
+          occupied.sort((a, b) => a.from - b.from);
+          const free = [];
+          let cursor = 1;
+          occupied.forEach(o => {
+            if (o.from > cursor) free.push({ from: cursor, to: o.from - 1 });
+            cursor = Math.max(cursor, o.to + 1);
+          });
+          if (cursor <= daysInMonth) free.push({ from: cursor, to: daysInMonth });
+          
+          if (!free.length) return '全月已占';
+          const first = free[0];
+          if (free.length === 1 && first.from === 1 && first.to === daysInMonth) return '全月可接';
+          return `可接 ${first.from}-${first.to}日`;
+        };
+
+        const filteredStaff = computed(() => {
+          // 排期表不展示：长期锁档、待培训、培训中、离职
+          const HIDDEN_STATUSES = ['长期锁档', '待培训', '培训中', '离职'];
+          const visibleStaff = staffList.value.filter(s => !HIDDEN_STATUSES.includes(s.status));
+          
+          // 如果有筛选覆盖，优先用筛选结果
+          // 有筛选覆盖时按筛选结果顺序排（真空闲在前、带占用垫后）
+          if (filteredStaffOverride.value) {
+            return filteredStaffForPick.value.filter(s => filteredStaffOverride.value.has(s.id));
+          }
+          return visibleStaff;
+        });
+
+        // 筛选覆盖：从「找护理人员」应用后生效
+        const filteredStaffOverride = ref(null);
+
+        // 获取某人员某天的真实档期（月视图渲染用）
+        const getSchedule = (staffId, date) => {
+          return schedules.value.find(s => s.staffId === staffId && s.date === date) || null;
+        };
+
+        // 月视图 tooltip 内容
+        const getScheduleTooltip = (staffId, date) => {
+          const s = getSchedule(staffId, date);
+          if (!s) return '';
+          let tip = s.title;
+          if (s.customer) tip += ' · ' + s.customer;
+          if (s.orderNo) tip += ' · ' + s.orderNo;
+          if (s.period) tip += '\n' + s.period;
+          return tip;
+        };
+
+        // 锁档是否即将超时（剩余 < 2 小时）
+        const isLockExpiring = (schedule) => {
+          if (!schedule || schedule.status !== 'locked' || !schedule.lockExpireAt) return false;
+          const expire = new Date(schedule.lockExpireAt).getTime();
+          const now = Date.now();
+          return now < expire && (expire - now) < 2 * 3600 * 1000;
+        };
+
+        // 锁档剩余时间文本
+        const getLockRemaining = (schedule) => {
+          if (!schedule || !schedule.lockExpireAt) return '';
+          const expire = new Date(schedule.lockExpireAt).getTime();
+          const now = Date.now();
+          if (now >= expire) return '已超时';
+          const hours = Math.floor((expire - now) / 3600000);
+          const mins = Math.floor(((expire - now) % 3600000) / 60000);
+          return hours > 0 ? hours + '小时' : mins + '分钟';
+        };
+
+        // 选中详情
+        const selectedSchedule = ref(null);
+        const scheduleHistory = ref([]);
+        const detailDialogVisible = ref(false);
+        const relationsDialogVisible = ref(false);
+        
+        const showScheduleDetail = (staff, schedule) => {
+          selectedSchedule.value = { ...schedule, staffName: staff.name, staffTags: staff.tags };
+          // 加载档期历史（合并 releaseLog）
+          const history = scheduleDC.getScheduleHistory(schedule.id);
+          const releases = scheduleDC.releaseLog.filter(r => r.scheduleId === schedule.id).map(r => ({
+            id: 'release-' + r.at,
+            createdAt: r.at,
+            reason: '释放并删除：' + releaseReasonText(r.reason) + (r.note ? '（' + r.note + '）' : ''),
+            operator: r.operator,
+            toStatus: 'deleted'
+          }));
+          scheduleHistory.value = [...history, ...releases].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+          // 加载订单档期关联记录
+          if (schedule.orderId) {
+            orderScheduleRelations.value = scheduleDC.getOrderScheduleRelations(schedule.orderId);
+          } else {
+            orderScheduleRelations.value = [];
+          }
+          detailDialogVisible.value = true;
+        };
+
+        // 格式化时间
+        const formatTime = (isoString) => {
+          if (!isoString) return '';
+          const date = new Date(isoString);
+          return date.toLocaleString('zh-CN');
+        };
+        // 本地时间文本原样显示，ISO 时间转本地格式
+        const fmtWhen = (v) => (typeof v === 'string' && v.indexOf('T') > 0) ? new Date(v).toLocaleString('zh-CN') : v;
+
+        // 点击空白单元格
+        const handleCellClick = (staff, day) => {
+          if (staff.status !== '在册') {
+            ElementPlus.ElMessage.warning(staff.name + ' 工作状态为「' + staff.status + '」，不能锁档');
+            return;
+          }
+          const schedule = getSchedule(staff.id, day.date);
+          if (!schedule) {
+            // 空白日期，可锁档（仍需基于订单：关联订单在弹窗内必选）
+            // 带筛选点进来时，周期默认沿用搜索的那段档期，省得再填
+            const f = filterForm.value;
+            const searched = filteredStaffOverride.value && f.freeRange && f.freeRange.length === 2
+              ? [f.freeRange[0], f.freeRange[1]]
+              : [day.date, day.date];
+            lockForm.value = { orderNo: '', staffId: staff.id, period: searched, remark: '' };
+            lockConflictHint.value = null;
+            lockDialogVisible.value = true;
+          }
+        };
+
+        // 锁档：必须基于订单（意向订单且已收定金，与合同管理页可发起清单同源）
+        const lockableOrders = ref([
+          { orderNo: 'DD20260916001', customer: '郑**', biz: '育婴师', phone: '130****3333' },
+          { orderNo: 'DD20260914002', customer: '吴**', biz: '月嫂', phone: '131****4444' },
+          { orderNo: 'DD20260912007', customer: '周**', biz: '育婴师', phone: '132****5555' },
+          { orderNo: 'DD20260908003', customer: '陈**', biz: '月嫂', phone: '134****8899' }
+        ]);
+        const lockDialogVisible = ref(false);
+        const lockForm = ref({ orderNo: '', staffId: '', period: [], remark: '' });
+        const lockConflictHint = ref(null);
+        
+        // 检查锁档冲突
+        const checkLockConflict = () => {
+          lockConflictHint.value = null;
+          if (!lockForm.value.staffId || !lockForm.value.period?.length) return;
+          const [start, end] = lockForm.value.period;
+          const hints = [];
+          
+          // 检查档期冲突
+          if (scheduleDC.checkConflict(lockForm.value.staffId, start, end)) {
+            hints.push('该护理人员在此时间段已有档期占用');
+          }
+          
+          // 检查未来30天请假
+          const staffSchedules = scheduleDC.getStaffSchedules(lockForm.value.staffId);
+          const futureLeave = staffSchedules.filter(s => s.status === 'leave' && s.endDate >= start && s.startDate <= end);
+          futureLeave.forEach(l => {
+            hints.push(`该护理人员 ${l.startDate} ~ ${l.endDate} 已登记请假`);
+          });
+          
+          if (hints.length) lockConflictHint.value = hints;
+        };
+        
+        const showLockDialog = () => {
+          lockForm.value = { orderNo: '', staffId: '', period: [], remark: '' };
+          lockConflictHint.value = null;
+          lockDialogVisible.value = true;
+        };
+        const confirmLock = () => {
+          if (!lockForm.value.orderNo) {
+            ElementPlus.ElMessage.warning('锁档需基于订单，请选择关联订单（意向订单且已收定金）');
+            return;
+          }
+          if (!lockForm.value.staffId || !lockForm.value.period?.length) {
+            ElementPlus.ElMessage.warning('请填写完整信息');
+            return;
+          }
+          const ls = lockForm.value.period[0], le = lockForm.value.period[1];
+          // 档期冲突校验：同一护理人员同一时间段只能被一个订单占用（§7.8）
+          if (scheduleDC.checkConflict(lockForm.value.staffId, ls, le)) {
+            ElementPlus.ElMessage.warning('该护理人员在此时间段已有档期占用，存在冲突，不能重复锁档');
+            return;
+          }
+          // 使用数据中心创建锁档：客户随订单带出，档期绑定订单号
+          const staff = staffList.value.find(s => s.id === lockForm.value.staffId);
+          const order = lockableOrders.value.find(o => o.orderNo === lockForm.value.orderNo);
+          const orderFull = SharedData.orders().find(o => o.orderNo === order.orderNo);
+          scheduleDC.createSchedule({
+            id: Date.now(),
+            staffId: lockForm.value.staffId,
+            staffName: staff.name,
+            staffTags: staff.tags,
+            biz: order.biz,
+            startDate: ls,
+            endDate: le,
+            period: `${ls} ~ ${le}`,
+            status: 'locked',
+            orderId: order.orderNo,
+            orderNo: order.orderNo,
+            customerId: orderFull ? orderFull.customerId : null,
+            customer: order.customer,
+            lockTime: new Date().toISOString(),
+            remark: lockForm.value.remark,
+            createdBy: '当前销售'
+          });
+          dcVersion.value++;
+          ElementPlus.ElMessage.success('锁档成功（已关联订单 ' + order.orderNo + '），24小时内有效；合同签署成功后自动转定档');
+          lockDialogVisible.value = false;
+        };
+        const releaseLock = () => {
+          if (!selectedSchedule.value || !selectedSchedule.value.id) {
+            ElementPlus.ElMessage.warning('请先选择一个「锁档」档期块');
+            return;
+          }
+          try {
+            scheduleDC.releaseSchedule(selectedSchedule.value.id, 'manual_release', '当前用户', '手动释放');
+            dcVersion.value++;
+            ElementPlus.ElMessage.success('已删除锁档档期');
+            selectedSchedule.value = null;
+            scheduleHistory.value = [];
+            detailDialogVisible.value = false;
+          } catch (e) { ElementPlus.ElMessage.warning(e.message); }
+        };
+
+        // 请假：只占人员档期，不关联订单
+        const leaveDialogVisible = ref(false);
+        const leaveForm = ref({ staffId: '', period: [], remark: '' });
+        const openLeaveDialog = () => {
+          leaveForm.value = { staffId: '', period: [], remark: '' };
+          leaveDialogVisible.value = true;
+        };
+        const confirmLeave = () => {
+          const f = leaveForm.value;
+          if (!f.staffId || !f.period || f.period.length !== 2) {
+            ElementPlus.ElMessage.warning('请选择护理人员与请假日期');
+            return;
+          }
+          const [startDate, endDate] = f.period;
+          if (scheduleDC.checkConflict(f.staffId, startDate, endDate)) {
+            ElementPlus.ElMessage.warning('该护理人员在这段时间已有档期占用，不能登记请假');
+            return;
+          }
+          const staff = staffList.value.find(s => s.id === f.staffId);
+          const days = Math.floor((new Date(endDate + 'T00:00:00') - new Date(startDate + 'T00:00:00')) / 86400000) + 1;
+          scheduleDC.createSchedule({
+            id: Date.now(),
+            staffId: staff.id,
+            staffName: staff.name,
+            staffTags: staff.tags,
+            startDate,
+            endDate,
+            days,
+            status: 'leave',
+            remark: f.remark,
+            createdBy: '当前运营'
+          });
+          dcVersion.value++;
+          leaveDialogVisible.value = false;
+          ElementPlus.ElMessage.success('已登记请假 ' + days + ' 天');
+        };
+        const endLeave = () => {
+          if (!selectedSchedule.value || selectedSchedule.value.status !== 'leave') return;
+          try {
+            scheduleDC.releaseSchedule(selectedSchedule.value.id, 'leave_ended', '当前运营', '结束请假');
+            dcVersion.value++;
+            selectedSchedule.value = null;
+            scheduleHistory.value = [];
+            detailDialogVisible.value = false;
+            ElementPlus.ElMessage.success('已结束请假');
+          } catch (e) { ElementPlus.ElMessage.warning(e.message); }
+        };
+
+        // 定档
+        const bookDialogVisible = ref(false);
+        const bookForm = ref({ scheduleId: null, orderNo: '' });
+        
+        // 定档候选：所有 locked 状态的档期
+        const bookCandidates = computed(() => {
+          dcVersion.value;
+          const list = [];
+          scheduleDC.schedules.forEach((sc) => {
+            if (sc.status === 'locked') {
+              list.push({
+                id: sc.id,
+                staffId: sc.staffId,
+                staffName: sc.staffName,
+                period: sc.period,
+                orderNo: sc.orderNo,
+                customer: sc.customer,
+                lockTime: sc.lockTime
+              });
+            }
+          });
+          return list;
+        });
+        
+        const showBookDialog = () => {
+          bookForm.value = { scheduleId: null, orderNo: '' };
+          bookDialogVisible.value = true;
+        };
+        const confirmBook = () => {
+          if (!bookForm.value.scheduleId) {
+            ElementPlus.ElMessage.warning('请选择要定档的锁档档期');
+            return;
+          }
+          const schedule = scheduleDC.schedules.get(bookForm.value.scheduleId);
+          if (!schedule) {
+            ElementPlus.ElMessage.warning('档期不存在');
+            return;
+          }
+          try {
+            const orderFull = SharedData.orders().find(o => o.orderNo === schedule.orderNo);
+            scheduleDC.bookSchedule(schedule.id, {
+              orderId: schedule.orderNo,
+              orderNo: schedule.orderNo,
+              customer: schedule.customer,
+              customerId: orderFull ? orderFull.customerId : null,
+              biz: orderFull ? orderFull.biz : ''
+            }, '当前运营');
+            dcVersion.value++;
+            ElementPlus.ElMessage.success('已确认定档（签署成功联动）：档期转「定档」，订单状态已同步为「已签署未服务」');
+            bookDialogVisible.value = false;
+            detailDialogVisible.value = false;
+            // 如果当前选中的就是这个档期，更新详情
+            if (selectedSchedule.value && selectedSchedule.value.id === schedule.id) {
+              selectedSchedule.value.status = 'booked';
+              selectedSchedule.value.bookTime = new Date().toISOString();
+              const rec = scheduleDC.schedules.get(schedule.id);
+              if (rec) { selectedSchedule.value.jobSnapshot = rec.jobSnapshot; selectedSchedule.value.levelSnapshot = rec.levelSnapshot; }
+              scheduleHistory.value = scheduleDC.getScheduleHistory(schedule.id);
+            }
+          } catch (e) { ElementPlus.ElMessage.warning(e.message); }
+        };
+        
+        // 开始服务
+        const startService = () => {
+          if (!selectedSchedule.value || !selectedSchedule.value.id) {
+            ElementPlus.ElMessage.warning('请先选择一个「定档」档期块');
+            return;
+          }
+          try {
+            scheduleDC.startService(selectedSchedule.value.id, '当前运营');
+            selectedSchedule.value.status = 'serving';
+            selectedSchedule.value.startServiceTime = new Date().toISOString();
+            const rec = scheduleDC.schedules.get(selectedSchedule.value.id);
+            if (rec) { selectedSchedule.value.jobSnapshot = rec.jobSnapshot; selectedSchedule.value.levelSnapshot = rec.levelSnapshot; }
+            scheduleHistory.value = scheduleDC.getScheduleHistory(selectedSchedule.value.id);
+            dcVersion.value++;
+            ElementPlus.ElMessage.success('已确认上户，开始服务');
+            detailDialogVisible.value = false;
+          } catch (e) { ElementPlus.ElMessage.warning(e.message); }
+        };
+        
+        // 完成服务
+        const completeService = () => {
+          if (!selectedSchedule.value || !selectedSchedule.value.id) {
+            ElementPlus.ElMessage.warning('请先选择一个「服务中」档期块');
+            return;
+          }
+          try {
+            scheduleDC.completeService(selectedSchedule.value.id, '系统');
+            selectedSchedule.value.status = 'completed';
+            selectedSchedule.value.completeTime = new Date().toISOString();
+            scheduleHistory.value = scheduleDC.getScheduleHistory(selectedSchedule.value.id);
+            dcVersion.value++;
+            ElementPlus.ElMessage.success('服务已完成');
+            detailDialogVisible.value = false;
+          } catch (e) { ElementPlus.ElMessage.warning(e.message); }
+        };
+
+        // 换人
+        const changeStaffDialogVisible = ref(false);
+        const changeStaffForm = ref({ newStaffId: '', startDate: '', days: 0, reason: '' });
+        const changeConflictHint = ref(null);
+        
+        // 换人标题
+        const changeStaffTitle = computed(() => {
+          return selectedSchedule.value?.status === 'booked' ? '换人（服务前）' : '换人（服务中）';
+        });
+        
+        // 可用护理人员（排除当前人员）
+        const availableStaff = computed(() => {
+          return activeStaff.value.filter(s => s.id !== selectedSchedule.value?.staffId);
+        });
+        
+        // 订单档期关联记录
+        const orderScheduleRelations = ref([]);
+        
+        // 原档期剩余天数（服务中换人参考）
+        const remainingDays = computed(() => {
+          if (!selectedSchedule.value || selectedSchedule.value.status !== 'serving') return 0;
+          const end = new Date(selectedSchedule.value.endDate + 'T00:00:00');
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const diff = Math.ceil((end - today) / 86400000);
+          return Math.max(0, diff);
+        });
+        
+        // 检查换人冲突
+        const checkChangeConflict = () => {
+          changeConflictHint.value = null;
+          if (!changeStaffForm.value.newStaffId || !changeStaffForm.value.startDate || !changeStaffForm.value.days) return;
+          const ns = changeStaffForm.value.startDate;
+          const ne = addDays(ns, changeStaffForm.value.days - 1);
+          const hints = [];
+          
+          if (scheduleDC.checkConflict(changeStaffForm.value.newStaffId, ns, ne)) {
+            hints.push('新护理人员在该时间段已有档期占用');
+          }
+          
+          const staffSchedules = scheduleDC.getStaffSchedules(changeStaffForm.value.newStaffId);
+          const futureLeave = staffSchedules.filter(s => s.status === 'leave' && s.endDate >= ns && s.startDate <= ne);
+          futureLeave.forEach(l => {
+            hints.push(`新护理人员 ${l.startDate} ~ ${l.endDate} 已登记请假`);
+          });
+          
+          if (hints.length) changeConflictHint.value = hints;
+        };
+        
+        const showChangeStaff = () => {
+          // 根据当前状态设置默认值
+          if (selectedSchedule.value?.status === 'booked') {
+            // 服务前换人：默认接手日期为原定开始日期，服务天数为原定天数
+            changeStaffForm.value = {
+              newStaffId: '',
+              startDate: selectedSchedule.value.startDate,
+              days: selectedSchedule.value.days || 26,
+              reason: ''
+            };
+          } else {
+            // 服务中换人：默认接手日期为明天，服务天数为剩余天数
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            changeStaffForm.value = {
+              newStaffId: '',
+              startDate: tomorrow.toISOString().split('T')[0],
+              days: remainingDays.value || 0,
+              reason: ''
+            };
+          }
+          changeConflictHint.value = null;
+          changeStaffDialogVisible.value = true;
+        };
+        
+        const confirmChangeStaff = () => {
+          if (!changeStaffForm.value.newStaffId || !changeStaffForm.value.startDate || !changeStaffForm.value.days) {
+            ElementPlus.ElMessage.warning('请填写完整信息');
+            return;
+          }
+          if (!selectedSchedule.value || !selectedSchedule.value.id) {
+            ElementPlus.ElMessage.warning('请先选择要换人的档期块');
+            return;
+          }
+          const newStaff = staffList.value.find(s => s.id === changeStaffForm.value.newStaffId);
+          const ns = changeStaffForm.value.startDate;
+          const ne = addDays(ns, changeStaffForm.value.days - 1);
+          // 换人同样要校验新护理人员的档期冲突（§7.8）
+          if (scheduleDC.checkConflict(newStaff.id, ns, ne)) {
+            ElementPlus.ElMessage.warning('新护理人员在该时间段已有档期占用，存在冲突，不能换人');
+            return;
+          }
+          try {
+            scheduleDC.changeStaff(
+              selectedSchedule.value.orderId,
+              selectedSchedule.value.id,
+              {
+                staffId: newStaff.id,
+                staffName: newStaff.name,
+                staffTags: newStaff.tags,
+                startDate: ns,
+                endDate: ne,
+                days: changeStaffForm.value.days,
+                period: `${ns} ~ ${ne}`
+              },
+              '当前运营'
+            );
+            dcVersion.value++;
+            ElementPlus.ElMessage.success('换人成功');
+            changeStaffDialogVisible.value = false;
+            detailDialogVisible.value = false;
+            selectedSchedule.value = null;
+            scheduleHistory.value = [];
+          } catch (e) { ElementPlus.ElMessage.warning(e.message); }
+        };
+        
+        // 日期加天数
+        const addDays = (dateStr, days) => {
+          const date = new Date(dateStr);
+          date.setDate(date.getDate() + days);
+          return date.toISOString().split('T')[0];
+        };
+
+        // 锁档超时自动释放（§7.8）：进入页面即扫描，按 lockExpireAt 判断
+        const autoReleaseExpiredLocks = () => {
+          const released = scheduleDC.releaseExpiredLocks('系统');
+          if (released) {
+            dcVersion.value++;
+            ElementPlus.ElMessage.info('已删除 ' + released + ' 个超时锁档');
+          }
+          return released;
+        };
+        
+        // 页面加载时刷新人员状态（与护理人员页同步）
+        onMounted(() => {
+          autoReleaseExpiredLocks();
+          staffList.value = SharedData.scheduleStaffView();
+        });
+
+        return {
+          staffList, activeStaff, schedules, pendingOrders, monthDays, statusText,
+          filteredStaff, tagText, tagsText, scheduleTagsText, getAvailableHint,
+          formatTime, fmtWhen,
+          getSchedule, selectedSchedule, scheduleHistory, orderScheduleRelations, showScheduleDetail, handleCellClick,
+          detailDialogVisible, relationsDialogVisible,
+          lockDialogVisible, lockForm, lockableOrders, showLockDialog, confirmLock, releaseLock, lockConflictHint, checkLockConflict,
+          leaveDialogVisible, leaveForm, openLeaveDialog, confirmLeave, endLeave,
+          bookDialogVisible, bookForm, showBookDialog, confirmBook, bookCandidates,
+          currentYear, currentMonth, viewMode, prevPeriod, nextPeriod, goToday,
+          getMonthLabel, getYearLabel, getYearMonthBars, getBarStyle, showBarDetail, handleYearMonthClick,
+          goToOrder, startService, completeService,
+          changeStaffDialogVisible, changeStaffForm, changeStaffTitle, availableStaff, showChangeStaff, confirmChangeStaff,
+          changeConflictHint, checkChangeConflict, remainingDays,
+          getScheduleTooltip, isLockExpiring, getLockRemaining,
+          filterForm, resetFilter,
+          filteredStaffForPick, applyFilter,
+          orderTypeOptions, skillOptions, zodiacOptions, cuisineOptions, languageOptions,
+          educationOptions, certOptions, petFearOptions, managerTeacherOptions, areaOptions,
+          filteredStaffOverride,
+          freeStats,
+          dueDate, serviceDays, dueDateRangeText, calcDueDateRange,
+          timeTab, showToleratedDetail, staffOccNote, workYearsRange, onWorkYearsChange, ageRange, onAgeChange,
+          showSoftPrefs, softPrefCount
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

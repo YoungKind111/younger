@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>退款售后</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：退款售后 */
+    .amount-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .muted { color: var(--pg-text-secondary); }
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .rule-list { margin: 4px 0 0; padding-left: 18px; line-height: 1.9; font-size: 12px; }
+    .calc-box { background: var(--pg-bg); border-radius: 8px; padding: 12px 16px; }
+    .calc-title { font-size: 12px; color: var(--pg-text-secondary); margin: 4px 0 6px; font-weight: 600; }
+    .split-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--pg-border); font-size: 13px; }
+    .split-row.total { border-bottom: none; border-top: 2px solid var(--pg-text); margin-top: 4px; padding-top: 10px; font-weight: 700; }
+    .split-row .split-val { text-align: right; }
+    .comm-cell { font-size: 12px; color: var(--pg-text-secondary); line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('refund-aftersales', {
+      title: '退款管理',
+      breadcrumb: '收款管理 / 退款管理'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <!-- 退款单列表 -->
+          <div class="content-card mb-2">
+            <div class="card-header">
+              <span class="card-title">退款管理</span>
+              <el-button type="primary" size="small" @click="openRefund">
+                <el-icon><Plus /></el-icon> 发起退款
+              </el-button>
+            </div>
+            <div class="card-body">
+              <div class="filter-bar">
+                <el-input v-model="keyword" placeholder="退款单号 / 订单号 / 客户" clearable style="width: 230px">
+                  <template #prefix><el-icon><Search /></el-icon></template>
+                </el-input>
+                <el-select v-model="entityFilter" placeholder="签约主体" clearable style="width: 200px">
+                  <el-option v-for="e in entityOptions" :key="e" :label="e" :value="e"></el-option>
+                </el-select>
+                <el-select v-model="bizTypeFilter" placeholder="业务类型" clearable style="width: 130px">
+                  <el-option v-for="b in bizTypeOptions" :key="b" :label="b" :value="b"></el-option>
+                </el-select>
+                <el-select v-model="merchantFilter" placeholder="收款商户" clearable style="width: 200px">
+                  <el-option v-for="m in merchantOptions" :key="m" :label="m" :value="m"></el-option>
+                </el-select>
+              </div>
+
+              <el-table :data="pagedData" style="width: 100%">
+                <el-table-column prop="createTime" label="创建时间" width="150"></el-table-column>
+                <el-table-column prop="initiator" label="退款发起人" width="100"></el-table-column>
+                <el-table-column prop="initiatorDept" label="发起人部门" width="120"></el-table-column>
+                <el-table-column prop="customer" label="客户名称" width="100"></el-table-column>
+                <el-table-column prop="orderNo" label="订单号" width="140"></el-table-column>
+                <el-table-column prop="bizType" label="业务类型" width="100">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="bizTypeTag(row.bizType)" effect="light">{{ row.bizType }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="payNo" label="关联收款单号" width="140">
+                  <template #default="{ row }">
+                    <span style="color:var(--pg-primary)">{{ row.payNo }}</span><span v-if="row.orderNo" class="muted" style="font-size:12px">（订单 {{ row.orderNo }}）</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="payType" label="收款类型" width="100"></el-table-column>
+                <el-table-column prop="payMethod" label="收款方式" width="110"></el-table-column>
+                <el-table-column prop="channel" label="收款渠道" width="100"></el-table-column>
+                <el-table-column prop="merchant" label="收款商户" min-width="160"></el-table-column>
+                <el-table-column prop="refundReason" label="退款原因" min-width="120"></el-table-column>
+                <el-table-column label="退款金额" width="110" align="right">
+                  <template #default="{ row }"><span class="amount-cell" style="color:var(--pg-danger)">{{ money(row.refund) }}</span></template>
+                </el-table-column>
+                <el-table-column label="客户是否签署合同" width="130">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="row.contractSigned ? 'success' : 'info'" effect="light">{{ row.contractSigned ? '是' : '否' }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="审核状态" width="120">
+                  <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)" effect="light">{{ row.status }}</el-tag></template>
+                </el-table-column>
+                <el-table-column prop="fundStatus" label="资金发放状态" width="110">
+                  <template #default="{ row }"><el-tag size="small" :type="fundStatusType(row.fundStatus)" effect="light">{{ row.fundStatus }}</el-tag></template>
+                </el-table-column>
+                <el-table-column prop="receiptNo" label="收据编号" width="140"></el-table-column>
+                <el-table-column prop="yeepayRefundNo" label="易宝退款订单号" width="160"></el-table-column>
+                <el-table-column label="操作" width="200" fixed="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click="viewRefund(row)">退款详情</el-button>
+                    <el-button link type="primary" @click="viewAuditLog(row)">审批记录</el-button>
+                    <el-button v-if="row.status === '审批中'" link type="primary" @click="approve(row)">审核</el-button>
+                    <el-button link type="primary" @click="viewOrder(row)">订单</el-button>
+                    <el-button v-if="row.status === '已通过' && row.fundStatus === '出纳待打款'" link type="warning" @click="markRefundSuccess(row)">确认退款成功</el-button>
+                    <el-button v-if="row.status === '已通过' && row.fundStatus === '退款成功'" link type="success" @click="viewReceipt(row)">单据</el-button>
+                  </template>
+                </el-table-column>
+                <template #empty>
+                  <div style="padding:24px;color:var(--pg-text-secondary)">没有符合条件的退款单，点击右上角「发起退款」按退款阶段试算并创建</div>
+                </template>
+              </el-table>
+
+              <div class="pagination-bar">
+                <el-pagination
+                  v-model:current-page="currentPage"
+                  :page-size="pageSize"
+                  :total="filteredData.length"
+                  layout="total, prev, pager, next"
+                  background
+                ></el-pagination>
+              </div>
+            </div>
+          </div>
+
+          <!-- 发起退款对话框 -->
+          <el-dialog v-model="refundVisible" title="发起退款" width="660px">
+            <el-form ref="refundFormRef" :model="form" label-width="120px">
+              <el-form-item label="选择订单" required>
+                <el-select v-model="form.orderNo" filterable placeholder="选择要退款的订单" style="width:100%" @change="onOrderChange">
+                  <el-option v-for="o in orders" :key="o.orderNo" :label="o.orderNo + ' · ' + o.customer + ' · ' + o.entity" :value="o.orderNo"></el-option>
+                </el-select>
+              </el-form-item>
+
+              <el-form-item v-if="curOrder" label="订单信息">
+                <div class="calc-box" style="width:100%">
+                  <div>{{ curOrder.orderNo }} · {{ curOrder.biz }} · 合同 {{ curOrder.contractDays }} 天 · 实付 <span class="amount-cell">{{ money(curOrder.paid) }}</span> · 收款记录 {{ curOrder.payments.length }} 笔</div>
+                </div>
+              </el-form-item>
+
+              <el-form-item label="选择收款记录" required>
+                <el-select v-model="form.payNo" :disabled="!curOrder" placeholder="选择收款记录" style="width:100%">
+                  <el-option v-for="p in refundablePayments" :key="p.payNo" :value="p.payNo"
+                    :label="p.payNo + ' · ' + p.payType + ' · 收 ' + money(p.amount) + ' · 剩余 ' + money(p.amount - p.refunded)"></el-option>
+                </el-select>
+              </el-form-item>
+
+              <el-form-item v-if="curPay" label="收款记录">
+                <div class="calc-box" style="width:100%">
+                  <div>{{ curPay.payNo }} · {{ curPay.payType }} · {{ curPay.payMethod }}（{{ curPay.channel }}）</div>
+                  <div class="muted" style="font-size:12px;margin-top:2px">
+                    收款金额 {{ money(curPay.amount) }} · 剩余有效 {{ money(curPay.amount - curPay.refunded) }} · 退款路径：{{ refundPathText }}
+                  </div>
+                </div>
+              </el-form-item>
+
+              <el-form-item label="退款金额" required>
+                <el-input-number v-model="form.customAmount" :min="1" :max="curPay ? payValidOf(curPay) : 0" :precision="0" style="width:200px" placeholder="输入退款金额"></el-input-number>
+                <span class="muted" style="margin-left:8px;font-size:12px">元</span>
+              </el-form-item>
+
+              <el-form-item label="退款阶段" required>
+                <el-radio-group v-model="form.stage">
+                  <el-radio value="服务前">服务前</el-radio>
+                  <el-radio value="服务中">服务中</el-radio>
+                  <el-radio value="订单结束后">订单结束后</el-radio>
+                </el-radio-group>
+              </el-form-item>
+
+              <el-form-item v-if="form.stage === '服务中'" label="已服务天数" required>
+                <el-input-number v-model="form.servedDays" :min="1" :max="curOrder ? curOrder.contractDays : 99" :step="1" style="width:180px"></el-input-number>
+              </el-form-item>
+
+              <el-form-item label="责任判定" required>
+                <el-select v-model="form.liability" style="width:220px">
+                  <el-option v-for="l in liabilityOptions" :key="l" :label="l" :value="l"></el-option>
+                </el-select>
+              </el-form-item>
+
+              <el-form-item v-if="form.liability === '共同责任'" label="月嫂责任比例">
+                <el-input-number v-model="form.sharedRatio" :min="0" :max="100" :step="10" style="width:160px"></el-input-number>
+                <span class="muted" style="margin-left:8px;font-size:12px">%</span>
+              </el-form-item>
+
+              <el-form-item v-if="form.stage === '订单结束后'" label="退款/赔付金额" required>
+                <el-input-number v-model="form.complaintAmount" :min="0" :step="500" :precision="0" style="width:200px"></el-input-number>
+              </el-form-item>
+
+              <el-form-item label="退款说明">
+                <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="填写退款原因（可选）"></el-input>
+              </el-form-item>
+            </el-form>
+
+            <template #footer>
+              <el-button @click="refundVisible = false">取消</el-button>
+              <el-button type="primary" @click="submitRefund">确认发起退款</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 退款单详情对话框 -->
+          <el-dialog v-model="detailVisible" title="退款单详情" width="620px">
+            <el-steps :active="detailStepActive" :process-status="detailProcessStatus" finish-status="success" align-center style="margin-bottom:18px">
+              <el-step title="退款申请（冲减冻结）"></el-step>
+              <el-step title="责任判定"></el-step>
+              <el-step title="扣减计算"></el-step>
+              <el-step title="退款执行"></el-step>
+              <el-step title="收款记录确认冲减"></el-step>
+            </el-steps>
+            <el-descriptions :column="2" border size="small">
+              <el-descriptions-item label="退款单号">{{ cur.code }}</el-descriptions-item>
+              <el-descriptions-item label="订单号">{{ cur.orderNo }}</el-descriptions-item>
+              <el-descriptions-item label="客户">{{ cur.customer }}</el-descriptions-item>
+              <el-descriptions-item label="签约主体">{{ cur.entity }}</el-descriptions-item>
+              <el-descriptions-item label="业务类型">
+                <el-tag size="small" :type="bizTypeTag(cur.bizType)" effect="light">{{ cur.bizType }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="关联收款单号">{{ cur.payNo || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="收款商户">{{ cur.merchant }}</el-descriptions-item>
+              <el-descriptions-item label="退款路径">{{ cur.channel === '线下' ? '公对私打款（线下）' : '原路退回（线上，实时到账）' }}</el-descriptions-item>
+              <el-descriptions-item label="退款阶段">{{ cur.stage }}</el-descriptions-item>
+              <el-descriptions-item label="责任方">{{ cur.liability }}</el-descriptions-item>
+              <el-descriptions-item label="扣减项">{{ cur.deduction }}</el-descriptions-item>
+              <el-descriptions-item label="退款金额"><span class="amount-cell" style="color:var(--pg-danger)">{{ money(cur.refund) }}</span></el-descriptions-item>
+              <el-descriptions-item label="退款状态" :span="2">
+                <el-tag size="small" :type="statusType(cur.status)" effect="light">{{ cur.status }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="佣金与报酬处理" :span="2">{{ cur.commResult }}</el-descriptions-item>
+            </el-descriptions>
+            <el-alert v-if="cur.status === '已通过'" type="success" :closable="false" show-icon style="margin-top:12px"
+              title="退款申请已通过，进入出纳打款流程。"></el-alert>
+            <el-alert v-if="cur.status === '已拒绝'" type="error" :closable="false" show-icon style="margin-top:12px"
+              title="退款申请已拒绝，收款记录的有效金额已自动补回，可重新发起。"></el-alert>
+            <el-alert v-if="cur.status === '已撤回'" type="info" :closable="false" show-icon style="margin-top:12px"
+              title="退款申请已撤回。"></el-alert>
+            <template #footer>
+              <el-button @click="detailVisible = false">关闭</el-button>
+              <el-button v-if="cur.status === '审批中'" type="primary" @click="approve(cur); detailVisible = false">通过</el-button>
+              <el-button v-if="cur.status === '审批中'" type="danger" @click="reject(cur); detailVisible = false">驳回</el-button>
+              <el-button v-if="cur.status === '审批中'" type="warning" @click="withdraw(cur); detailVisible = false">撤回</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        // ---- 可退款订单（全站唯一可信订单 CANON；退款基于真实收款记录，payments.refunded 为已冲减（含冻结中）金额）----
+        // dayRate = 应收 / 合同天数；paid = 该订单真实收款合计；payments.payNo 均为 CANON 真实收款单号
+        const orders = ref([
+          { orderNo:'DD20260901003', customer:'张三', entity:'上海XX家政有限公司', biz:'月嫂', receivable:15600, paid:3500, contractDays:26, dayRate:600, penaltyRate:0.2, serviceTotal:12000, custRefSettled:false, svcRefSettled:false, contractSigned:true, merchant:'易宝-上海XX',
+            payments:[
+              { payNo:'SK20260825001', payType:'预售金', payMethod:'动态支付码', channel:'易宝', amount:500, refunded:0 },
+              { payNo:'SK20260901012', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:3000, refunded:2400 }
+            ] },
+          { orderNo:'DD20260828011', customer:'李四', entity:'深圳ZZ家政服务有限公司', biz:'月嫂', receivable:26538, paid:24000, contractDays:42, dayRate:632, penaltyRate:0.2, serviceTotal:20000, custRefSettled:true, svcRefSettled:false, contractSigned:true, merchant:'易宝-深圳ZZ',
+            payments:[
+              { payNo:'SK20260828009', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:20000, refunded:16000 },
+              { payNo:'SK20260915003', payType:'合同金', payMethod:'动态支付码', channel:'易宝', amount:4000, refunded:3200 }
+            ] },
+          { orderNo:'DD20260820005', customer:'王五', entity:'上海XX家政有限公司', biz:'月嫂', receivable:15600, paid:15600, contractDays:26, dayRate:600, penaltyRate:0.2, serviceTotal:12000, custRefSettled:false, svcRefSettled:false, contractSigned:true, merchant:'易宝-上海XX',
+            payments:[
+              { payNo:'SK20260914021', payType:'合同金', payMethod:'动态支付码', channel:'易宝', amount:15600, refunded:12480 }
+            ] },
+          { orderNo:'DD20260815009', customer:'陈六', entity:'广州YY家政服务有限公司', biz:'月嫂', receivable:24486, paid:22000, contractDays:42, dayRate:583, penaltyRate:0.2, serviceTotal:18000, custRefSettled:false, svcRefSettled:false, contractSigned:true, merchant:'易宝-广州YY',
+            payments:[
+              { payNo:'SK20260913008', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:22000, refunded:17600 }
+            ] },
+          { orderNo:'DD20260810004', customer:'刘七', entity:'广州YY家政服务有限公司', biz:'养老', receivable:9810, paid:9810, contractDays:30, dayRate:327, penaltyRate:0.2, serviceTotal:6000, custRefSettled:false, svcRefSettled:false, contractSigned:true, merchant:'易宝-广州YY',
+            payments:[
+              { payNo:'SK20260810004', payType:'合同金', payMethod:'动态支付码', channel:'易宝', amount:9810, refunded:7848 }
+            ] },
+          { orderNo:'DD20260805002', customer:'赵八', entity:'深圳ZZ家政服务有限公司', biz:'月嫂', receivable:22386, paid:20300, contractDays:42, dayRate:533, penaltyRate:0.2, serviceTotal:17000, custRefSettled:true, svcRefSettled:false, contractSigned:true, merchant:'易宝-深圳ZZ',
+            payments:[
+              { payNo:'SK20260728001', payType:'诚意金', payMethod:'动态支付码', channel:'易宝', amount:300, refunded:0 },
+              { payNo:'SK20260805001', payType:'定金', payMethod:'动态支付码', channel:'易宝', amount:20000, refunded:2000 }
+            ] },
+          { orderNo:'DD20260818006', customer:'孙二', entity:'上海XX家政有限公司', biz:'养老', receivable:9810, paid:9810, contractDays:30, dayRate:327, penaltyRate:0.2, serviceTotal:6000, custRefSettled:false, svcRefSettled:false, contractSigned:true, merchant:'易宝-上海XX',
+            payments:[
+              { payNo:'SK20260818006', payType:'合同金', payMethod:'动态支付码', channel:'易宝', amount:9810, refunded:0 }
+            ] }
+        ]);
+
+        // ---- 退款单列表（每笔退款的 payNo 均为该订单在 CANON 中真实存在的收款单号；退款金额 ≤ 关联收款金额）----
+        const COMM_PRE = '客户推荐佣金：取消未结算佣金；护理人员推荐佣金：取消未结算佣金；月嫂工资：无服务，无需结算';
+        const COMM_SETTLED = '客户推荐佣金：已提前分账，不追回（缺口由签约主体承担）；护理人员推荐佣金：取消未结算佣金；月嫂工资：无服务，无需结算';
+        const tableData = ref([
+          // 月嫂 - 审批中（DD20260901003 张三 · 真实收款 SK20260901012 定金3000，退2400）
+          { id:'TK20260921001', code:'TK20260921001', orderNo:'DD20260901003', customer:'张三', entity:'上海XX家政有限公司', bizType:'月嫂', merchant:'易宝-上海XX', stage:'服务前', refund:2400, deduction:'违约金 ¥600', liability:'客户原因', commResult:COMM_PRE, status:'审批中', createTime:'2026-09-21 14:26', initiator:'陈淑怡', initiatorDept:'运营部-售后组', payNo:'SK20260901012', payType:'定金', payMethod:'动态支付码', channel:'易宝', refundReason:'服务质量问题', contractSigned:true, fundStatus:'未进入打款', receiptNo:'-', yeepayRefundNo:'-' },
+          // 月嫂 - 已通过/出纳待打款（DD20260828011 李四 42天 · SK20260915003 合同金4000，退3200）
+          { id:'TK20260921002', code:'TK20260921002', orderNo:'DD20260828011', customer:'李四', entity:'深圳ZZ家政服务有限公司', bizType:'月嫂', merchant:'易宝-深圳ZZ', stage:'服务前', refund:3200, deduction:'违约金 ¥800', liability:'客户原因', commResult:COMM_SETTLED, status:'已通过', createTime:'2026-09-21 14:24', initiator:'陈淑怡', initiatorDept:'运营部-售后组', payNo:'SK20260915003', payType:'合同金', payMethod:'动态支付码', channel:'易宝', refundReason:'客户取消订单', contractSigned:true, fundStatus:'出纳待打款', receiptNo:'-', yeepayRefundNo:'-' },
+          // 月嫂 - 审批中（DD20260820005 王五 · SK20260914021 合同金15600，退12480）
+          { id:'TK20260921003', code:'TK20260921003', orderNo:'DD20260820005', customer:'王五', entity:'上海XX家政有限公司', bizType:'月嫂', merchant:'易宝-上海XX', stage:'服务前', refund:12480, deduction:'违约金 ¥3120', liability:'客户原因', commResult:COMM_PRE, status:'审批中', createTime:'2026-09-21 14:22', initiator:'黄艳娃', initiatorDept:'广州销售分部-广州壹组', payNo:'SK20260914021', payType:'合同金', payMethod:'动态支付码', channel:'易宝', refundReason:'服务质量问题', contractSigned:true, fundStatus:'未进入打款', receiptNo:'-', yeepayRefundNo:'-' },
+          // 月嫂 - 已通过/退款成功（DD20260815009 陈六 42天 · SK20260913008 定金22000，退17600）
+          { id:'TK20260921004', code:'TK20260921004', orderNo:'DD20260815009', customer:'陈六', entity:'广州YY家政服务有限公司', bizType:'月嫂', merchant:'易宝-广州YY', stage:'服务前', refund:17600, deduction:'违约金 ¥4400', liability:'客户原因', commResult:COMM_PRE, status:'已通过', createTime:'2026-09-21 11:56', initiator:'蔡明香', initiatorDept:'广州销售分部-广州壹组', payNo:'SK20260913008', payType:'定金', payMethod:'动态支付码', channel:'易宝', refundReason:'客户取消订单', contractSigned:true, fundStatus:'退款成功', receiptNo:'-', yeepayRefundNo:'YGRF2609210236310626' },
+          // 养老 - 审批中（DD20260810004 刘七 30天 · SK20260810004 合同金9810，退7848）
+          { id:'TK20260921005', code:'TK20260921005', orderNo:'DD20260810004', customer:'刘七', entity:'广州YY家政服务有限公司', bizType:'养老', merchant:'易宝-广州YY', stage:'服务前', refund:7848, deduction:'违约金 ¥1962', liability:'客户原因', commResult:COMM_PRE, status:'审批中', createTime:'2026-09-21 11:53', initiator:'刘爽', initiatorDept:'广州销售分部-广州贰组', payNo:'SK20260810004', payType:'合同金', payMethod:'动态支付码', channel:'易宝', refundReason:'其他原因', contractSigned:true, fundStatus:'未进入打款', receiptNo:'-', yeepayRefundNo:'-' },
+          // 月嫂 - 已通过/打款失败（DD20260828011 李四 42天 · SK20260828009 定金20000，退16000）
+          { id:'TK20260921006', code:'TK20260921006', orderNo:'DD20260828011', customer:'李四', entity:'深圳ZZ家政服务有限公司', bizType:'月嫂', merchant:'易宝-深圳ZZ', stage:'服务前', refund:16000, deduction:'违约金 ¥4000', liability:'客户原因', commResult:COMM_SETTLED, status:'已通过', createTime:'2026-09-21 11:48', initiator:'胡小清', initiatorDept:'广州销售分部-广州壹组', payNo:'SK20260828009', payType:'定金', payMethod:'动态支付码', channel:'易宝', refundReason:'客户取消订单', contractSigned:true, fundStatus:'打款失败', receiptNo:'-', yeepayRefundNo:'-' },
+          // 月嫂 - 已通过/退款成功（CANON 既有退款：DD20260805002 赵八 42天 · SK20260805001 定金20000，退2000）
+          { id:'TK20260920007', code:'TK20260920007', orderNo:'DD20260805002', customer:'赵八', entity:'深圳ZZ家政服务有限公司', bizType:'月嫂', merchant:'易宝-深圳ZZ', stage:'服务前', refund:2000, deduction:'违约金 ¥500', liability:'客户原因', commResult:COMM_SETTLED, status:'已通过', createTime:'2026-09-20 11:41', initiator:'曹科传', initiatorDept:'佛山销售分部-北滘店', payNo:'SK20260805001', payType:'定金', payMethod:'动态支付码', channel:'易宝', refundReason:'客户取消订单', contractSigned:true, fundStatus:'退款成功', receiptNo:'-', yeepayRefundNo:'YGRF2609200237133045' },
+          // 月嫂 - 已拒绝（DD20260805002 赵八 · SK20260728001 诚意金300，退240，驳回已补回）
+          { id:'TK20260920008', code:'TK20260920008', orderNo:'DD20260805002', customer:'赵八', entity:'深圳ZZ家政服务有限公司', bizType:'月嫂', merchant:'易宝-深圳ZZ', stage:'服务前', refund:240, deduction:'违约金 ¥60', liability:'客户原因', commResult:COMM_SETTLED, status:'已拒绝', createTime:'2026-09-20 11:39', initiator:'曹科传', initiatorDept:'佛山销售分部-北滘店', payNo:'SK20260728001', payType:'诚意金', payMethod:'动态支付码', channel:'易宝', refundReason:'重复支付', contractSigned:true, fundStatus:'未进入打款', receiptNo:'-', yeepayRefundNo:'-' },
+          // 养老 - 已拒绝（DD20260818006 孙二 30天 · SK20260818006 合同金9810，退7848，驳回已补回）
+          { id:'TK20260920009', code:'TK20260920009', orderNo:'DD20260818006', customer:'孙二', entity:'上海XX家政有限公司', bizType:'养老', merchant:'易宝-上海XX', stage:'服务前', refund:7848, deduction:'违约金 ¥1962', liability:'客户原因', commResult:COMM_PRE, status:'已拒绝', createTime:'2026-09-20 09:16', initiator:'贺琼', initiatorDept:'佛山销售分部-南海店', payNo:'SK20260818006', payType:'合同金', payMethod:'动态支付码', channel:'易宝', refundReason:'客户取消订单', contractSigned:true, fundStatus:'未进入打款', receiptNo:'-', yeepayRefundNo:'-' },
+          // 月嫂 - 已撤回（DD20260901003 张三 · SK20260825001 预售金500，退400，撤回已补回）
+          { id:'TK20260919010', code:'TK20260919010', orderNo:'DD20260901003', customer:'张三', entity:'上海XX家政有限公司', bizType:'月嫂', merchant:'易宝-上海XX', stage:'服务前', refund:400, deduction:'违约金 ¥100', liability:'客户原因', commResult:COMM_PRE, status:'已撤回', createTime:'2026-09-19 21:37', initiator:'潘丽媚', initiatorDept:'广州销售分部-广州壹组', payNo:'SK20260825001', payType:'预售金', payMethod:'动态支付码', channel:'易宝', refundReason:'其他原因', contractSigned:true, fundStatus:'未进入打款', receiptNo:'-', yeepayRefundNo:'-' }
+        ]);
+
+        const stageOptions = ['服务前', '服务中', '订单结束后'];
+        const statusOptions = ['审批中', '已通过', '已拒绝', '已撤回'];
+        const fundStatusOptions = ['未进入打款', '出纳待打款', '退款成功', '打款失败'];
+        const liabilityOptions = ['公司责任', '月嫂责任', '客户原因', '共同责任'];
+        const bizTypeOptions = ['月嫂', '育婴师', '养老'];
+        const merchantOptions = ['易宝-上海XX', '易宝-深圳ZZ', '易宝-广州YY'];
+
+        const keyword = ref('');
+        const entityFilter = ref('');
+        const bizTypeFilter = ref('');
+        const merchantFilter = ref('');
+        const currentPage = ref(1);
+        const pageSize = 10;
+        // 退款单号 TK+yyyyMMdd+3位序号；tkSeq 从既有演示单号之后开始，避免重复
+        const tkSeq = ref(11);
+
+        const entityOptions = computed(() => [...new Set(tableData.value.map(r => r.entity))]);
+
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+        const statusType = (s) => ({ '审批中':'warning', '已通过':'success', '已拒绝':'danger', '已撤回':'info' }[s] || 'info');
+        const stageType = (s) => ({ '服务前':'info', '服务中':'warning', '订单结束后':'danger' }[s] || 'info');
+        const bizTypeTag = (b) => ({ '月嫂':'primary', '育婴师':'success', '养老':'warning' }[b] || 'info');
+        const fundStatusType = (s) => ({ '未进入打款':'info', '出纳待打款':'warning', '退款成功':'success', '打款失败':'danger' }[s] || 'info');
+
+        const filteredData = computed(() => tableData.value.filter(row => {
+          const kw = keyword.value.trim();
+          const matchKw = !kw || row.code.includes(kw) || row.orderNo.includes(kw) || row.customer.includes(kw);
+          const matchEntity = !entityFilter.value || row.entity === entityFilter.value;
+          const matchBizType = !bizTypeFilter.value || row.bizType === bizTypeFilter.value;
+          const matchMerchant = !merchantFilter.value || row.merchant === merchantFilter.value;
+          return matchKw && matchEntity && matchBizType && matchMerchant;
+        }));
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+
+        // ---- 发起退款表单（退款基于收款记录）----
+        const refundVisible = ref(false);
+        const refundFormRef = ref(null);
+        const form = ref({ orderNo:'', payNo:'', stage:'服务前', servedDays:1, liability:'客户原因', sharedRatio:50, complaintAmount:0, reason:'', customAmount: 0 });
+        const curOrder = computed(() => orders.value.find(o => o.orderNo === form.value.orderNo) || null);
+        const curPay = computed(() => curOrder.value ? curOrder.value.payments.find(p => p.payNo === form.value.payNo) || null : null);
+        const payValidOf = (p) => p ? p.amount - p.refunded : 0;
+        const refundablePayments = computed(() => curOrder.value ? curOrder.value.payments.filter(p => payValidOf(p) > 0 && p.channel !== '线下') : []);
+        const refundPathText = computed(() => curPay.value
+          ? (curPay.value.channel === '易宝' ? '原路退回（线上，实时到账）' : '公对私打款（线下）')
+          : '—');
+
+        const openRefund = () => {
+          form.value = { orderNo:'', payNo:'', stage:'服务前', servedDays:1, liability:'客户原因', sharedRatio:50, complaintAmount:0, reason:'', customAmount: 0 };
+          refundVisible.value = true;
+        };
+        const onOrderChange = () => { form.value.payNo = ''; form.value.servedDays = 1; form.value.complaintAmount = 0; form.value.customAmount = 0; };
+
+        // 支持 ?orderNo= / #orderNo=：从订单详情「申请退款」过来，自动带出该订单
+        (function checkOpenRefundOrder() {
+          const target = new URLSearchParams(window.location.search).get('orderNo')
+            || new URLSearchParams(window.location.hash.replace(/^#/, '')).get('orderNo');
+          if (!target) return;
+          const o = orders.value.find(x => x.orderNo === target);
+          if (!o) { ElementPlus.ElMessage.warning('订单 ' + target + ' 不在可退款订单范围'); return; }
+          const usable = (o.payments || []).some(p => (p.amount - (p.refunded || 0)) > 0 && p.channel !== '线下');
+          if (!usable) { ElementPlus.ElMessage.warning('订单 ' + target + ' 没有可退款的收款记录'); return; }
+          openRefund();
+          form.value.orderNo = target;
+          onOrderChange();
+        })();
+
+        const deductionAmount = computed(() => {
+          const o = curOrder.value;
+          if (!o) return 0;
+          if (form.value.stage === '服务前') return Math.round(o.paid * o.penaltyRate);
+          if (form.value.stage === '服务中') return form.value.servedDays * o.dayRate;
+          return 0;
+        });
+        const deductionLabel = computed(() => {
+          if (form.value.stage === '服务前') return '违约金（按合同约定）';
+          if (form.value.stage === '服务中') return '已服务 ' + form.value.servedDays + ' 天对应金额';
+          return '无扣减（投诉责任赔付）';
+        });
+        const deductionText = computed(() => {
+          if (form.value.stage === '服务前') return '违约金 ' + money(deductionAmount.value);
+          if (form.value.stage === '服务中') return '已服务 ' + form.value.servedDays + ' 天 ' + money(deductionAmount.value);
+          return '投诉赔付 ' + money(form.value.complaintAmount);
+        });
+        const refundCalc = computed(() => {
+          const o = curOrder.value;
+          if (!o) return 0;
+          if (form.value.stage === '服务前') return o.paid - Math.round(o.paid * o.penaltyRate);
+          if (form.value.stage === '服务中') return o.paid - form.value.servedDays * o.dayRate;
+          return form.value.complaintAmount;
+        });
+        // 单笔退款不超过所选收款记录的剩余有效金额，超出部分对其他收款记录分别发起退款
+        const cappedByPay = computed(() => !!curPay.value && refundCalc.value > payValidOf(curPay.value));
+        const refundAmount = computed(() => {
+          if (!curPay.value) return 0;
+          // 优先使用用户输入的自定义金额（部分退）
+          if (form.value.customAmount > 0) {
+            return Math.min(form.value.customAmount, payValidOf(curPay.value));
+          }
+          return Math.min(refundCalc.value, payValidOf(curPay.value));
+        });
+        const salaryDue = computed(() => {
+          const o = curOrder.value;
+          if (!o || form.value.stage !== '服务中') return 0;
+          return Math.round(o.serviceTotal * form.value.servedDays / o.contractDays);
+        });
+        const commissionResult = computed(() => {
+          const o = curOrder.value;
+          if (!o) return { custRef:'—', svcRef:'—', salary:'—' };
+          const st = form.value.stage;
+          if (st === '服务前') {
+            return {
+              custRef: o.custRefSettled ? '已提前分账，不追回（缺口由签约主体承担）' : '取消未结算佣金',
+              svcRef: o.svcRefSettled ? '已结算不追回' : '取消未结算佣金',
+              salary: '无服务，无需结算'
+            };
+          }
+          if (st === '服务中') {
+            return {
+              custRef: o.custRefSettled ? '已结算不追回' : '未结算按实际调整',
+              svcRef: o.svcRefSettled ? '已结算不追回' : '未结算按规则调整',
+              salary: '按实际上户天数结算 ' + money(salaryDue.value)
+            };
+          }
+          return { custRef:'已结算不追回', svcRef:'已结算不追回', salary:'已结算不追回' };
+        });
+        const liabilityBear = computed(() => {
+          const amt = form.value.complaintAmount;
+          const l = form.value.liability;
+          if (l === '公司责任') return '分公司承担全部 ' + money(amt);
+          if (l === '月嫂责任') return '先从月嫂结算报酬按约定扣减抵扣，不足部分由分公司承担';
+          if (l === '客户原因') return '按合同处理，由客户承担';
+          const m = Math.round(amt * form.value.sharedRatio / 100);
+          return '月嫂承担 ' + money(m) + '，分公司承担 ' + money(amt - m);
+        });
+
+        const submitRefund = () => {
+          const o = curOrder.value;
+          if (!o) { ElementPlus.ElMessage.warning('请选择要退款的订单'); return; }
+          const p = curPay.value;
+          if (!p) { ElementPlus.ElMessage.warning('请选择要退款的收款记录（退款基于收款记录发起）'); return; }
+          if (form.value.customAmount <= 0) { ElementPlus.ElMessage.warning('请输入退款金额'); return; }
+          if (form.value.customAmount > payValidOf(p)) { ElementPlus.ElMessage.warning('退款金额不能超过该收款记录剩余有效金额 ' + money(payValidOf(p))); return; }
+          if (form.value.stage === '服务中' && (!form.value.servedDays || form.value.servedDays <= 0)) { ElementPlus.ElMessage.warning('请填写已服务天数'); return; }
+          if (form.value.stage === '订单结束后' && form.value.complaintAmount <= 0) { ElementPlus.ElMessage.warning('请填写退款/赔付金额'); return; }
+          const amt = refundAmount.value;
+          if (amt <= 0) { ElementPlus.ElMessage.warning('该收款记录剩余有效金额为 0，无法退款'); return; }
+          // 申请即冲减：扣减所选收款记录的有效金额（冻结），驳回/撤回时补回
+          p.refunded += amt;
+          // 退款单号 TK+yyyyMMdd+3位序号（与创建日期一致）
+          const code = 'TK20260927' + String(tkSeq.value++).padStart(3, '0');
+          tableData.value.unshift({
+            id: code, code, orderNo: o.orderNo, customer: o.customer, entity: o.entity,
+            bizType: o.biz, payNo: p.payNo, payType: p.payType, payMethod: p.payMethod, channel: p.channel,
+            merchant: p.channel === '易宝' ? o.merchant : '对公账户（线下）',
+            refundReason: form.value.reason || '售后退款', contractSigned: o.contractSigned,
+            fundStatus: '未进入打款', receiptNo: '-', yeepayRefundNo: '-',
+            initiator: '当前用户', initiatorDept: '运营部-售后组', createTime: '2026-09-27 ' + new Date().toTimeString().slice(0, 5),
+            stage: form.value.stage, refund: amt, deduction: deductionText.value,
+            liability: form.value.liability,
+            commResult: '客户推荐佣金：' + commissionResult.value.custRef + '；护理人员推荐佣金：' + commissionResult.value.svcRef + '；月嫂工资：' + commissionResult.value.salary,
+            status: '审批中'
+          });
+          refundVisible.value = false;
+          currentPage.value = 1;
+          ElementPlus.ElMessage.success('已发起退款 ' + code + '：已从收款记录 ' + p.payNo + ' 冲减 ' + money(amt) + '（冻结，防止超分）；驳回/撤回将自动补回');
+        };
+
+        // 按收款单号找回收款记录（申请冲减/驳回补回用）
+        const findPayment = (payNo) => {
+          for (const o of orders.value) {
+            const p = o.payments.find(x => x.payNo === payNo);
+            if (p) return p;
+          }
+          return null;
+        };
+
+        // ---- 状态流转 ----
+        const approve = (row) => { 
+          row.status = '已通过'; 
+          row.fundStatus = '出纳待打款'; 
+          ElementPlus.ElMessage.success('审核已通过，进入出纳打款流程'); 
+        };
+        const reject = (row) => {
+          row.status = '已拒绝';
+          row.fundStatus = '未进入打款';
+          const p = findPayment(row.payNo);
+          if (p) { p.refunded -= row.refund; ElementPlus.ElMessage.warning('已拒绝退款申请 ' + row.code + '，已补回收款记录 ' + p.payNo + ' 的有效金额 ' + money(row.refund)); }
+          else ElementPlus.ElMessage.warning('已拒绝退款申请 ' + row.code + '，已补回收款记录有效金额');
+        };
+        const withdraw = (row) => {
+          row.status = '已撤回';
+          row.fundStatus = '未进入打款';
+          const p = findPayment(row.payNo);
+          if (p) { p.refunded -= row.refund; ElementPlus.ElMessage.info('已撤回退款申请 ' + row.code + '，已补回收款记录 ' + p.payNo + ' 的有效金额 ' + money(row.refund)); }
+          else ElementPlus.ElMessage.info('已撤回退款申请 ' + row.code);
+        };
+
+        // 退款成功回调（模拟支付机构回调）
+        const markRefundSuccess = (row) => {
+          row.fundStatus = '退款成功';
+          row.yeepayRefundNo = 'YGRF' + new Date().getTime().toString().slice(-14);
+          // 保持收款记录的冲减，有效金额不再恢复（结算项不直接修改，按收款记录有效金额计算）
+          ElementPlus.ElMessage.success('退款成功：收款记录 ' + row.payNo + ' 的有效金额已扣除 ' + money(row.refund) + '，不再恢复');
+        };
+
+        // ---- 查看操作 ----
+        const viewOrder = (row) => { ElementPlus.ElMessage.info('查看订单 ' + row.orderNo + '（原型演示）'); };
+        const viewReceipt = (row) => { ElementPlus.ElMessage.success('查看单据 ' + row.yeepayRefundNo + '（原型演示）'); };
+        const viewAuditLog = (row) => { ElementPlus.ElMessage.info('查看审批记录 ' + row.code + '（原型演示）'); };
+
+        // ---- 详情对话框 ----
+        const detailVisible = ref(false);
+        const cur = ref({});
+        const viewRefund = (row) => { cur.value = row; detailVisible.value = true; };
+        const stepIndex = computed(() => ({ '审批中':1, '已通过':3, '已拒绝':1, '已撤回':1 }[cur.value.status] ?? 0));
+        const detailStepActive = computed(() => stepIndex.value);
+        const detailProcessStatus = computed(() => {
+          if (cur.value.status === '已拒绝') return 'error';
+          if (cur.value.status === '已通过') return 'success';
+          return 'process';
+        });
+
+        return {
+          orders, tableData, stageOptions, statusOptions, liabilityOptions, bizTypeOptions, merchantOptions,
+          keyword, entityFilter, bizTypeFilter, merchantFilter, entityOptions,
+          currentPage, pageSize, filteredData, pagedData,
+          money, statusType, stageType, bizTypeTag, fundStatusType,
+          refundVisible, refundFormRef, form, curOrder, curPay, refundablePayments, payValidOf, refundPathText, onOrderChange, openRefund,
+          deductionAmount, deductionLabel, refundCalc, cappedByPay, refundAmount, salaryDue, commissionResult, liabilityBear, submitRefund,
+          approve, reject, withdraw, markRefundSuccess, viewOrder, viewReceipt, viewAuditLog,
+          detailVisible, cur, viewRefund, detailStepActive, detailProcessStatus
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

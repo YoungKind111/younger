@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>结算单详情</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：结算单详情 */
+    .detail-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+    .detail-code { font-size: 24px; font-weight: 700; color: var(--pg-text); }
+    .detail-sub { font-size: 14px; color: var(--pg-text-secondary); margin-top: 8px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .detail-tag { display: inline-flex; align-items: center; gap: 4px; }
+    .detail-tag-link { cursor: pointer; color: var(--pg-primary); }
+    .detail-tag-link:hover { text-decoration: underline; }
+    .amount-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .muted { color: var(--pg-text-secondary); }
+
+    /* 结算项卡片 */
+    .settle-group { margin-bottom: 20px; }
+    .settle-group-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #f5f7fa; border-radius: 8px 8px 0 0; border: 1px solid var(--pg-border); border-bottom: none; }
+    .settle-group-title { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .settle-group-subtotal { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pg-primary); }
+    .settle-items { border: 1px solid var(--pg-border); border-top: none; border-radius: 0 0 8px 8px; overflow: hidden; }
+    .settle-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid #f0f0f0; transition: background 0.2s; }
+    .settle-item:last-child { border-bottom: none; }
+    .settle-item:hover { background: #fafafa; }
+    .settle-item-info { display: flex; align-items: center; gap: 12px; flex: 1; }
+    .settle-item-stage { font-size: 13px; color: var(--pg-text-secondary); min-width: 120px; }
+    .settle-item-source { flex: 1; margin-left: 12px; padding-left: 12px; border-left: 2px solid var(--pg-border); }
+    .source-line { font-size: 12px; color: var(--pg-text-secondary); display: flex; align-items: center; gap: 4px; }
+    .source-person { font-size: 12px; color: var(--pg-text); font-weight: 500; }
+    .settle-item-actions { display: flex; align-items: center; gap: 12px; }
+    .settle-item-amount { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 15px; min-width: 100px; text-align: right; }
+    /* 已冲减：删除线 + 灰色 */
+    .settle-item-amount.reduced { text-decoration: line-through; color: var(--pg-text-secondary); }
+
+    /* 总计行 */
+    .settle-total { display: flex; justify-content: space-between; align-items: center; padding: 16px; background: #f5f7fa; border: 1px solid var(--pg-border); border-radius: 8px; margin-top: 16px; font-weight: 600; }
+    .settle-total-amount { font-size: 18px; color: var(--pg-primary); font-variant-numeric: tabular-nums; }
+
+    /* 金额流向图 */
+    .amount-flow { display: flex; align-items: center; justify-content: space-between; padding: 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; color: white; margin-bottom: 16px; }
+    .flow-item { text-align: center; flex: 1; }
+    .flow-label { font-size: 12px; opacity: 0.9; margin-bottom: 4px; }
+    .flow-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .flow-arrow { font-size: 24px; opacity: 0.6; margin: 0 8px; }
+
+    /* 操作记录 */
+    .operation-log { max-height: 360px; overflow-y: auto; }
+    .log-item { padding: 12px; border-left: 3px solid var(--pg-border); margin-bottom: 12px; background: #fafafa; border-radius: 0 4px 4px 0; }
+    .log-time { font-size: 12px; color: var(--pg-text-secondary); margin-bottom: 4px; }
+    .log-content { font-size: 13px; color: var(--pg-text); }
+    .log-operator { font-size: 12px; color: var(--pg-text-secondary); margin-top: 4px; }
+
+    /* 筛选栏 */
+    .filter-bar-inline { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+
+    /* 响应式 */
+    @media (max-width: 768px) {
+      .detail-head { flex-direction: column; }
+      .settle-item { flex-direction: column; align-items: flex-start; gap: 8px; }
+      .settle-item-actions { width: 100%; justify-content: flex-end; }
+      .amount-flow { flex-direction: column; gap: 16px; }
+      .flow-arrow { transform: rotate(90deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('settlement-detail', {
+      title: '结算单详情',
+      breadcrumb: '<a href="settlement-list.html">结算管理</a> / <a href="settlement-list.html">结算单</a> / 详情'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <!-- 空态：订单无结算单 -->
+          <div v-if="isEmpty" class="content-card mb-2">
+            <div class="card-body">
+              <el-empty :description="emptyDesc">
+                <div style="color:var(--pg-text-secondary);font-size:13px;margin-bottom:16px">订单号：{{ emptyOrderNo || '（未指定）' }}</div>
+                <el-button type="primary" @click="backToList"><el-icon><ArrowLeft /></el-icon> 返回结算单列表</el-button>
+              </el-empty>
+            </div>
+          </div>
+
+          <template v-else>
+          <!-- 头部 -->
+          <div class="content-card mb-2">
+            <div class="card-body">
+              <div class="detail-head">
+                <div style="flex:1">
+                  <div class="detail-code">{{ r.settlementNo }}</div>
+                  <div class="detail-sub">
+                    <span class="detail-tag detail-tag-link" @click="goOrder"><el-icon><Document /></el-icon>订单 {{ r.orderNo }}</span>
+                    <span class="detail-tag"><el-icon><User /></el-icon>{{ r.customer }}</span>
+                    <span class="detail-tag"><el-icon><OfficeBuilding /></el-icon>{{ r.entity }}</span>
+                    <span class="detail-tag"><el-icon><Briefcase /></el-icon>{{ r.biz }}</span>
+                    <span class="detail-tag"><el-icon><Calendar /></el-icon>服务周期 {{ r.totalDays }} 天</span>
+                    <span class="detail-tag detail-tag-link" @click="goContract"><el-icon><Document /></el-icon>合同 {{ r.contractNo }}</span>
+                  </div>
+                </div>
+                <div style="text-align:right">
+                  <el-button size="small" @click="backToList"><el-icon><ArrowLeft /></el-icon> 返回列表</el-button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 金额流向图（仅易宝渠道） -->
+          <div class="amount-flow">
+            <div class="flow-item">
+              <div class="flow-label">易宝收款金额</div>
+              <div class="flow-value">{{ money(yeepayPaid) }}</div>
+            </div>
+            <div class="flow-arrow">−</div>
+            <div class="flow-item">
+              <div class="flow-label">易宝退款金额（含在途冻结）</div>
+              <div class="flow-value">{{ money(yeepayRefund) }}</div>
+            </div>
+            <div class="flow-arrow">=</div>
+            <div class="flow-item">
+              <div class="flow-label">可分账金额</div>
+              <div class="flow-value">{{ money(splittable) }}</div>
+            </div>
+          </div>
+
+          <el-row :gutter="16">
+            <!-- 左：结算项明细 -->
+            <el-col :xs="24" :lg="14">
+              <div class="content-card mb-2">
+                <div class="card-header">
+                  <span class="card-title">结算项明细</span>
+                  <span class="muted" style="font-size:12px">共 {{ r.items.length }} 项，总计 {{ money(totalAmount) }}</span>
+                </div>
+                <div class="card-body">
+                  <!-- 筛选栏 -->
+                  <div class="filter-bar-inline">
+                    <el-radio-group v-model="itemFilter" size="small">
+                      <el-radio-button label="all">全部 ({{ r.items.length }})</el-radio-button>
+                      <el-radio-button label="待分账">待分账 ({{ pendingCount }})</el-radio-button>
+                      <el-radio-button label="已分账">已分账 ({{ settledCount }})</el-radio-button>
+                      <el-radio-button label="已冲减">已冲减 ({{ reducedCount }})</el-radio-button>
+                    </el-radio-group>
+                    <el-checkbox v-model="groupByType" size="small" style="margin-left:auto">按类型分组</el-checkbox>
+                  </div>
+
+                  <!-- 分组显示 -->
+                  <template v-if="groupByType">
+                    <div v-for="group in groupedItems" :key="group.type" class="settle-group">
+                      <div class="settle-group-header">
+                        <div class="settle-group-title">
+                          <el-tag size="small" :type="typeTag(group.type)" effect="dark">{{ group.type }}</el-tag>
+                          <span>{{ group.items.length }} 项</span>
+                        </div>
+                        <div class="settle-group-subtotal">小计：{{ money(group.subtotal) }}</div>
+                      </div>
+                      <div class="settle-items">
+                        <div v-for="item in group.items" :key="item.id" class="settle-item">
+                          <div class="settle-item-info">
+                            <span class="settle-item-stage">{{ item.stage }}</span>
+                            <div v-if="item.source" class="settle-item-source">
+                              <div class="source-line">
+                                <el-icon size="12"><Document /></el-icon>
+                                <span>{{ item.sourceType }}：{{ item.source }}</span>
+                                <el-button v-if="item.sourceType === '佣金审批单' && item.splitStatus === '待分账'" link type="primary" size="small" @click="goSplit(item)" style="margin-left:8px;padding:0;height:auto">去分账</el-button>
+                              </div>
+                              <div v-if="item.sourcePerson" class="source-person">{{ item.sourcePerson }}</div>
+                            </div>
+                          </div>
+                          <div class="settle-item-actions">
+                            <span class="settle-item-amount" :class="{ reduced: item.splitStatus === '已冲减' }">{{ money(item.amount) }}</span>
+                            <div style="display:flex;gap:4px;flex-direction:column;align-items:flex-end">
+                              <el-tag size="small" :type="auditStatusType(item.auditStatus)" effect="light">{{ item.auditStatus }}</el-tag>
+                              <el-tag size="small" :type="splitStatusType(item.splitStatus)" effect="light">{{ item.splitStatus }}</el-tag>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+
+                  <!-- 列表显示 -->
+                  <template v-else>
+                    <div class="settle-items">
+                      <div v-for="item in filteredItems" :key="item.id" class="settle-item">
+                        <div class="settle-item-info">
+                          <el-tag size="small" :type="typeTag(item.type)" effect="light">{{ item.type }}</el-tag>
+                          <span class="settle-item-stage">{{ item.stage }}</span>
+                          <div v-if="item.source" class="settle-item-source">
+                            <div class="source-line">
+                              <el-icon size="12"><Document /></el-icon>
+                              <span>{{ item.sourceType }}：{{ item.source }}</span>
+                              <el-button v-if="item.sourceType === '佣金审批单' && item.splitStatus === '待分账'" link type="primary" size="small" @click="goSplit(item)" style="margin-left:8px;padding:0;height:auto">去分账</el-button>
+                            </div>
+                            <div v-if="item.sourcePerson" class="source-person">{{ item.sourcePerson }}</div>
+                          </div>
+                        </div>
+                        <div class="settle-item-actions">
+                          <span class="settle-item-amount" :class="{ reduced: item.splitStatus === '已冲减' }">{{ money(item.amount) }}</span>
+                          <div style="display:flex;gap:4px;flex-direction:column;align-items:flex-end">
+                            <el-tag size="small" :type="auditStatusType(item.auditStatus)" effect="light">{{ item.auditStatus }}</el-tag>
+                            <el-tag size="small" :type="splitStatusType(item.splitStatus)" effect="light">{{ item.splitStatus }}</el-tag>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+
+                  <!-- 总计 -->
+                  <div class="settle-total">
+                    <span>结算项总计（参与分账）</span>
+                    <span class="settle-total-amount">{{ money(totalAmount) }}</span>
+                  </div>
+                </div>
+              </div>
+            </el-col>
+
+            <!-- 右：分账执行 + 订单信息 + 收退款 + 操作记录 -->
+            <el-col :xs="24" :lg="10">
+              <!-- 分账执行（仅签约主体留存） -->
+              <div class="content-card mb-2">
+                <div class="card-header">
+                  <span class="card-title">分账执行（仅签约主体留存）</span>
+                  <span class="muted" style="font-size:12px" v-if="r.splitBatch">批次 {{ r.splitBatch }}</span>
+                </div>
+                <div class="card-body">
+                  <el-table :data="splitRows" size="small" style="width:100%">
+                    <el-table-column prop="label" label="角色" min-width="140"></el-table-column>
+                    <el-table-column label="金额" width="110" align="right">
+                      <template #default="{ row }"><span class="amount-cell">{{ money(row.amount) }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="状态" width="130">
+                      <template #default="{ row }"><el-tag size="small" :type="subType(row.sub)" effect="light">{{ row.sub }}</el-tag></template>
+                    </el-table-column>
+                  </el-table>
+                  <div style="margin-top:16px;text-align:center">
+                    <el-button v-if="retentionStatus==='待分账'" type="primary" @click="startSplit"><el-icon><Promotion /></el-icon> 执行分账</el-button>
+                    <el-button v-if="retentionStatus==='分账失败'" type="primary" @click="startSplit"><el-icon><RefreshRight /></el-icon> 重新发起</el-button>
+                  </div>
+                  <el-alert v-if="retentionStatus==='分账失败'" type="error" :closable="false" show-icon
+                    title="分账失败，可重新发起。失败项仍占用可分账金额（资金冻结），重新发起不重复扣除。" style="margin-top:12px"></el-alert>
+                </div>
+              </div>
+
+              <!-- 订单与角色 -->
+              <div class="content-card mb-2">
+                <div class="card-header"><span class="card-title">订单与角色</span></div>
+                <div class="card-body">
+                  <el-descriptions :column="1" border size="small">
+                    <el-descriptions-item label="客户">{{ r.customer }}</el-descriptions-item>
+                    <el-descriptions-item label="签约主体">{{ r.entity }}</el-descriptions-item>
+                    <el-descriptions-item label="业务类型">{{ r.biz }}</el-descriptions-item>
+                    <el-descriptions-item label="客户推荐人">{{ r.custReferrer }}<span class="muted" style="font-size:12px;margin-left:4px">{{ r.custReferrerType }}</span></el-descriptions-item>
+                    <el-descriptions-item label="护理人员推荐人">{{ r.svcReferrer }}<span class="muted" style="font-size:12px;margin-left:4px">{{ r.svcReferrerType }}</span></el-descriptions-item>
+                  </el-descriptions>
+
+                  <!-- 护理人员列表 -->
+                  <div style="margin-top:16px" v-if="r.staffList && r.staffList.length">
+                    <div style="font-size:13px;font-weight:600;margin-bottom:8px;color:var(--pg-text)">护理人员</div>
+                    <div v-for="staff in r.staffList" :key="staff.id" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid var(--pg-border);border-radius:6px;margin-bottom:8px">
+                      <div>
+                        <div style="font-weight:600">{{ staff.name }}</div>
+                        <div style="font-size:12px;color:var(--pg-text-secondary);margin-top:2px">{{ staff.position }}</div>
+                      </div>
+                      <el-tag size="small" :type="staff.employment==='劳务合作' ? 'warning' : 'info'" effect="plain">{{ staff.employment }}</el-tag>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 收款记录 -->
+              <div class="content-card mb-2">
+                <div class="card-header">
+                  <span class="card-title">收款记录</span>
+                  <span class="muted" style="font-size:12px">共 {{ paymentRecords.length }} 笔，总计 {{ money(totalPayments) }}</span>
+                </div>
+                <div class="card-body">
+                  <el-table :data="paymentRecords" size="small" style="width:100%">
+                    <el-table-column prop="payTime" label="支付时间" width="140"></el-table-column>
+                    <el-table-column prop="transNo" label="交易单号" width="150">
+                      <template #default="{ row }"><span style="color:var(--pg-primary)">{{ row.transNo }}</span></template>
+                    </el-table-column>
+                    <el-table-column prop="payType" label="收款类型" width="80"></el-table-column>
+                    <el-table-column prop="channel" label="渠道" width="70">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.channel==='易宝' ? 'success' : 'info'" effect="plain">{{ row.channel }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="支付金额" width="100" align="right">
+                      <template #default="{ row }"><span class="amount-cell">{{ money(row.amount) }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="退款冲减" width="100" align="right">
+                      <template #default="{ row }">
+                        <span class="amount-cell" style="color:var(--pg-danger)" v-if="refundedOf(row.transNo) > 0">-{{ money(refundedOf(row.transNo)) }}</span>
+                        <span class="muted" v-else>—</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="有效金额" width="100" align="right">
+                      <template #default="{ row }"><span class="amount-cell">{{ money(row.amount - refundedOf(row.transNo)) }}</span></template>
+                    </el-table-column>
+                  </el-table>
+                </div>
+              </div>
+
+              <!-- 退款记录 -->
+              <div class="content-card mb-2" v-if="refundRecords.length > 0">
+                <div class="card-header">
+                  <span class="card-title">退款记录</span>
+                  <span class="muted" style="font-size:12px">共 {{ refundRecords.length }} 笔，总计 {{ money(totalRefunds) }}</span>
+                </div>
+                <div class="card-body">
+                  <el-table :data="refundRecords" size="small" style="width:100%">
+                    <el-table-column prop="createTime" label="创建时间" width="140"></el-table-column>
+                    <el-table-column prop="initiator" label="发起人" width="80"></el-table-column>
+                    <el-table-column prop="refundReason" label="退款原因" min-width="120"></el-table-column>
+                    <el-table-column label="退款金额" width="100" align="right">
+                      <template #default="{ row }"><span class="amount-cell" style="color:var(--pg-danger)">{{ money(row.amount) }}</span></template>
+                    </el-table-column>
+                    <el-table-column prop="payNo" label="关联收款" width="130"></el-table-column>
+                    <el-table-column label="审核状态" width="90">
+                      <template #default="{ row }"><el-tag size="small" :type="refundStatusType(row.status)" effect="light">{{ row.status }}</el-tag></template>
+                    </el-table-column>
+                    <el-table-column label="资金状态" width="90">
+                      <template #default="{ row }"><el-tag size="small" :type="fundStatusType(row.fundStatus)" effect="light">{{ row.fundStatus }}</el-tag></template>
+                    </el-table-column>
+                    <el-table-column label="冲减状态" width="90">
+                      <template #default="{ row }">
+                        <el-tag v-if="row.fundStatus === '退款成功'" size="small" type="info" effect="light">已冲减</el-tag>
+                        <el-tag v-else-if="['审批中','已通过'].includes(row.status)" size="small" type="warning" effect="light">冻结中</el-tag>
+                        <el-tag v-else size="small" type="success" effect="light">已补回</el-tag>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                </div>
+              </div>
+
+              <!-- 操作记录 -->
+              <div class="content-card mb-2">
+                <div class="card-header"><span class="card-title">操作记录</span></div>
+                <div class="card-body">
+                  <div class="operation-log">
+                    <div v-for="log in operationLogs" :key="log.id" class="log-item">
+                      <div class="log-time">{{ log.time }}</div>
+                      <div class="log-content">{{ log.content }}</div>
+                      <div class="log-operator">操作人：{{ log.operator }}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </el-col>
+          </el-row>
+          </template>
+        </div>
+      `,
+      setup() {
+        const getParam = (name) => {
+          const fromHash = new URLSearchParams(location.hash.replace(/^#/, '')).get(name);
+          if (fromHash) return fromHash;
+          return new URLSearchParams(location.search).get(name);
+        };
+        const orderNo = getParam('orderNo');
+
+        // 从 SharedData 获取结算单详情（唯一数据源）
+        let resolved = null;
+        if (orderNo) {
+          resolved = SharedData.settlementByOrder(orderNo);
+        } else {
+          // 未带参数时默认展示第一张结算单
+          const list = SharedData.settlementList();
+          if (list.length > 0) resolved = SharedData.settlementByOrder(list[0].orderNo);
+        }
+
+        const isEmpty = ref(!resolved);
+        const emptyOrderNo = ref(orderNo || '');
+        const emptyDesc = '该订单暂无结算单（未收到易宝收款）';
+        const r = ref(resolved || { orderNo: orderNo || '', settlementNo: '', customer: '', entity: '', biz: '', totalDays: 0, contractNo: '', custReferrer: '', custReferrerType: '', svcReferrer: '', svcReferrerType: '', splitBatch: '', payments: [], refunds: [], staffList: [], items: [], logs: [] });
+
+        // 收款/退款记录
+        const paymentRecords = computed(() => r.value.payments || []);
+        const refundRecords = computed(() => r.value.refunds || []);
+        const totalPayments = computed(() => paymentRecords.value.reduce((s, p) => s + p.amount, 0));
+        const totalRefunds = computed(() => refundRecords.value.reduce((s, p) => s + p.amount, 0));
+
+        // 单笔收款的已冲减金额（驳回/撤回的不计）
+        const refundedOf = (transNo) => refundRecords.value
+          .filter(x => x.payNo === transNo && !['已拒绝', '已撤回'].includes(x.status))
+          .reduce((s, x) => s + x.amount, 0);
+
+        // 可分账金额：仅易宝渠道
+        const yeepayPaid = computed(() => paymentRecords.value.filter(p => p.channel === '易宝').reduce((s, p) => s + p.amount, 0));
+        const yeepayRefund = computed(() => refundRecords.value.filter(p => p.channel === '易宝' && !['已拒绝', '已撤回'].includes(p.status)).reduce((s, p) => s + p.amount, 0));
+        const splittable = computed(() => yeepayPaid.value - yeepayRefund.value);
+
+        // 筛选和分组
+        const itemFilter = ref('all');
+        const groupByType = ref(true);
+
+        // 参与分账的结算项（排除"不参与分账"和"已冲减"）
+        const participates = (i) => i.splitStatus !== '不参与分账' && i.splitStatus !== '已冲减';
+        const totalAmount = computed(() => r.value.items.filter(participates).reduce((sum, i) => sum + i.amount, 0));
+
+        // 筛选后的结算项
+        const filteredItems = computed(() => {
+          if (itemFilter.value === 'all') return r.value.items;
+          return r.value.items.filter(i => i.splitStatus === itemFilter.value);
+        });
+
+        // 各状态数量
+        const pendingCount = computed(() => r.value.items.filter(i => i.splitStatus === '待分账').length);
+        const settledCount = computed(() => r.value.items.filter(i => i.splitStatus === '已分账').length);
+        const reducedCount = computed(() => r.value.items.filter(i => i.splitStatus === '已冲减').length);
+
+        // 按类型分组
+        const groupedItems = computed(() => {
+          const groups = {};
+          filteredItems.value.forEach(item => {
+            if (!groups[item.type]) {
+              groups[item.type] = { type: item.type, items: [], subtotal: 0 };
+            }
+            groups[item.type].items.push(item);
+            if (participates(item)) groups[item.type].subtotal += item.amount;
+          });
+          return Object.values(groups);
+        });
+
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+
+        const typeTag = (t) => ({
+          '月嫂劳务报酬': 'primary', '客户推荐佣金': 'success', '护理人员推荐佣金': 'warning', '签约主体留存': 'info'
+        }[t] || 'info');
+
+        // 审核状态（枚举：未申请/审批中/已通过/已拒绝/已撤回）
+        const auditStatusType = (s) => ({
+          '未申请': 'info', '审批中': 'warning', '已通过': 'success', '已拒绝': 'danger', '已撤回': 'info'
+        }[s] || 'info');
+
+        // 分账状态（枚举：待分账/已分账/分账失败/不参与分账/已冲减）
+        const splitStatusType = (s) => ({
+          '已分账': 'success', '待分账': 'warning', '分账失败': 'danger', '不参与分账': 'info', '已冲减': 'info'
+        }[s] || 'info');
+
+        // 签约主体留存的分账状态
+        const retentionItem = computed(() => r.value.items.find(i => i.type === '签约主体留存'));
+        const retentionStatus = computed(() => retentionItem.value ? retentionItem.value.splitStatus : '待分账');
+
+        // 签约主体留存金额 = 可分账 − 其他参与分账结算项
+        const retentionTotal = computed(() => {
+          const others = r.value.items
+            .filter(i => i.type !== '签约主体留存' && participates(i))
+            .reduce((sum, i) => sum + i.amount, 0);
+          return splittable.value - others;
+        });
+
+        const splitRows = computed(() => {
+          const subMap = { '待分账': '待分账', '已分账': '成功', '分账失败': '失败' };
+          return [
+            { key: 'entity', label: '签约主体留存', amount: retentionTotal.value, sub: subMap[retentionStatus.value] || '待分账' }
+          ];
+        });
+        const subType = (s) => ({ '成功': 'success', '待分账': 'info', '失败': 'danger' }[s] || 'info');
+
+        // 退款审核状态
+        const refundStatusType = (s) => ({
+          '审批中': 'warning', '已通过': 'success', '已拒绝': 'danger', '已撤回': 'info'
+        }[s] || 'info');
+
+        // 资金发放状态
+        const fundStatusType = (s) => ({
+          '未进入打款': 'info', '出纳待打款': 'warning', '退款成功': 'success', '打款失败': 'danger'
+        }[s] || 'info');
+
+        // 操作记录（从 SharedData 获取）
+        const operationLogs = computed(() => r.value.logs || []);
+
+        const backToList = () => { location.href = 'settlement-list.html'; };
+        const goOrder = () => { location.href = 'order-detail.html#orderNo=' + r.value.orderNo; };
+        const goContract = () => { location.href = 'contract-manage.html#contractNo=' + r.value.contractNo; };
+
+        // 跳转到对应模块执行分账
+        const goSplit = (item) => {
+          if (item.type === '客户推荐佣金' && item.sourceType === '佣金结算单') {
+            location.href = 'referrer-customer.html';
+          } else if (item.type === '护理人员推荐佣金') {
+            const m = (item.source || '').match(/SP\d+/);
+            location.href = 'referrer-staff.html#tab=approvals' + (m ? '&ap=' + m[0] : '');
+          }
+        };
+
+        // 执行分账（仅签约主体留存）
+        const startSplit = () => {
+          if (!retentionItem.value) return;
+          const batch = 'FZ' + r.value.orderNo.slice(2);
+          retentionItem.value.splitStatus = '待分账';
+          r.value.splitBatch = batch;
+          // 写回 SharedData
+          SharedData.updateSettlementItem(r.value.settlementNo, retentionItem.value.id, { splitStatus: '待分账' });
+          SharedData.addSettlementLog(r.value.settlementNo, '发起签约主体留存分账，批次 ' + batch, '财务-陈');
+          // 刷新日志
+          const updated = SharedData.settlementByOrder(r.value.orderNo);
+          if (updated) r.value.logs = updated.logs;
+          ElementPlus.ElMessage.success('已发起分账，等待支付机构回调');
+        };
+
+        return {
+          r, splittable, yeepayPaid, yeepayRefund, money, typeTag,
+          isEmpty, emptyOrderNo, emptyDesc,
+          retentionStatus, retentionTotal, splitRows, subType,
+          backToList, startSplit, goSplit, goOrder, goContract,
+          itemFilter, groupByType, filteredItems, groupedItems,
+          pendingCount, settledCount, reducedCount, totalAmount,
+          operationLogs, paymentRecords, refundRecords, totalPayments, totalRefunds, refundedOf,
+          refundStatusType, fundStatusType, auditStatusType, splitStatusType
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

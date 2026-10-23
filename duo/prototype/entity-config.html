@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>主体配置</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：主体配置（合并页） */
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .rule-list { line-height: 1.9; font-size: 13px; }
+    .uncovered-item { display: inline-block; margin: 2px 8px 2px 0; padding: 1px 8px; border-radius: 4px; background: rgba(250,173,20,.12); color: var(--pg-warning); font-size: 12px; }
+    .matrix-wrap { overflow-x: auto; }
+    table.matrix { border-collapse: collapse; min-width: 620px; width: 100%; }
+    table.matrix th, table.matrix td { border: 1px solid var(--pg-border); padding: 10px 12px; text-align: left; }
+    table.matrix thead th { background: #f5f7fa; font-weight: 600; }
+    table.matrix th.dept-col { background: #fafbfc; }
+    table.matrix td.dept-cell { background: #fafbfc; font-weight: 600; white-space: nowrap; }
+    .dept-cell .dc-tag { margin-left: 6px; }
+    .cell-select { width: 100%; }
+    .cell-empty { color: var(--pg-warning); font-size: 12px; margin-top: 4px; }
+    .matrix-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; flex-wrap: wrap; gap: 10px; }
+    .dirty-hint { font-size: 12px; color: var(--pg-warning); }
+    .credit-code { font-variant-numeric: tabular-nums; letter-spacing: .5px; color: var(--pg-text); }
+    .entity-name { font-weight: 600; color: var(--pg-text); }
+    .entity-note { font-size: 12px; color: var(--pg-text-secondary); margin-top: 2px; }
+    .org-layout { display: grid; grid-template-columns: 320px minmax(0,1fr); gap: 16px; align-items: start; }
+    @media (max-width: 900px) { .org-layout { grid-template-columns: 1fr; } }
+    .tree-panel { border: 1px solid var(--pg-border); border-radius: 8px; padding: 12px; }
+    .tree-panel .tp-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; display:flex; justify-content:space-between; align-items:center; }
+    .tree-node { display: flex; align-items: center; gap: 6px; width: 100%; }
+    .tree-node .tn-name { flex: 1; }
+    .tree-node .tn-ops { display: none; gap: 2px; }
+    .el-tree-node__content:hover .tn-ops { display: inline-flex; }
+    .tree-node.is-sales { border-left: 3px solid var(--pg-primary); padding-left: 6px; margin-left: -9px; }
+    .tree-node.is-sales .tn-name { color: var(--pg-primary); font-weight: 600; }
+    .tree-node .tn-icon { color: var(--pg-primary); display: inline-flex; }
+    .tree-node:not(.is-sales) .tn-icon { color: var(--pg-text-secondary); }
+    .detail-empty { padding: 40px; text-align: center; color: var(--pg-text-secondary); }
+    .member-tag { margin: 2px 6px 2px 0; }
+    .form-tip { font-size: 12px; color: var(--pg-text-secondary); line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed, watch } = Vue;
+
+    SharedMenu.initPageLayout('entity-config', {
+      title: '主体配置',
+      breadcrumb: '基础配置 / 主体配置'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">主体配置
+                <span class="head-hint">主体配置 → 主体管理 → 组织架构</span>
+              </span>
+            </div>
+            <div class="card-body">
+              <el-tabs v-model="activeTab">
+                <!-- Tab 1: 主体配置（矩阵） -->
+                <el-tab-pane label="主体配置" name="config">
+                  <el-alert type="info" :closable="false" show-icon style="margin-bottom:12px">
+                    <template #title>映射规则</template>
+                    <div class="rule-list">
+                      <div>· 销售部门来自组织架构（在「组织架构」中标记为销售部门；财务、运营等非销售部门不参与映射）。</div>
+                      <div>· 下单时系统按「销售部门 × 业务类型」自动匹配签约主体，由该主体签署合同并收款。</div>
+                      <div>· 每个单元格（部门 × 业务）对应一个签约主体，矩阵天然唯一；空白=未配置，对应订单无法自动匹配。</div>
+                      <div>· 有些业务尚未开展，可先保存部分配置；签约主体不进入组织架构树，仅由映射决定归属；总部不参与签约，不在可选主体之列。</div>
+                    </div>
+                  </el-alert>
+
+                  <el-alert v-if="uncoveredCombos.length" type="warning" :closable="false" show-icon style="margin-bottom:16px">
+                    <template #title>以下组合尚未配置签约主体，对应订单将无法自动匹配</template>
+                    <div>
+                      <span v-for="c in uncoveredCombos" :key="c" class="uncovered-item">{{ c }}</span>
+                    </div>
+                  </el-alert>
+
+                  <div class="filter-bar">
+                    <el-select v-model="deptFilter" multiple collapse-tags collapse-tags-tooltip clearable placeholder="销售部门（默认全部）" style="width: 240px">
+                      <el-option v-for="d in salesDepts" :key="d" :label="d" :value="d"></el-option>
+                    </el-select>
+                    <el-select v-model="bizFilter" multiple collapse-tags collapse-tags-tooltip clearable placeholder="业务类型（默认全部）" style="width: 240px">
+                      <el-option v-for="b in bizOptions" :key="b" :label="b" :value="b"></el-option>
+                    </el-select>
+                    <span class="head-hint">组合多时用筛选聚焦；不选即显示全部</span>
+                  </div>
+
+                  <div class="matrix-wrap">
+                    <table class="matrix">
+                      <thead>
+                        <tr>
+                          <th class="dept-col">销售部门 \\ 业务</th>
+                          <th v-for="b in visibleBiz" :key="b">{{ b }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="d in visibleDepts" :key="d">
+                          <td class="dept-cell">
+                            {{ d }}
+                            <el-tooltip v-if="deptUncoveredCount(d) > 0" content="该部门有未配置组合" placement="top">
+                              <el-tag class="dc-tag" size="small" type="warning" effect="light">{{ deptUncoveredCount(d) }} 未配置</el-tag>
+                            </el-tooltip>
+                          </td>
+                          <td v-for="b in visibleBiz" :key="d + '|' + b">
+                            <el-select
+                              class="cell-select"
+                              size="small"
+                              clearable
+                              filterable
+                              placeholder="选择签约主体"
+                              :model-value="cellValue(d, b)"
+                              @update:model-value="(val) => setCell(d, b, val)"
+                            >
+                              <el-option v-for="e in signableEntities" :key="e.name" :label="e.name" :value="e.name"></el-option>
+                            </el-select>
+                            <div v-if="!cellValue(d, b)" class="cell-empty">未配置</div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="matrix-foot">
+                    <span class="dirty-hint" v-if="isDirty">有未保存的修改</span>
+                    <span v-else></span>
+                    <el-button type="primary" @click="saveMatrix">
+                      <el-icon><Check /></el-icon> 保存配置
+                    </el-button>
+                  </div>
+                </el-tab-pane>
+
+                <!-- Tab 2: 主体管理（列表） -->
+                <el-tab-pane label="主体管理" name="manage">
+                  <el-alert type="info" :closable="false" show-icon style="margin-bottom:16px">
+                    <template #title>主体对接规则（E签宝 · 易宝）</template>
+                    <div class="rule-list">
+                      <div>· <b>合同签署（E签宝）</b>：仅一个主体对接主账号，其余主体共享套餐 + 公章授权；合同模板全局共享，发起用统一模板、按签约主体调用其授权公章自动落印。公章授权在 E签宝 后台完成，本系统只同步状态。</div>
+                      <div>· <b>收款与分账（易宝）</b>：各主体在易宝开立收款商户号与分账账户，客户付款进入对应主体收款账户，订单结束后按四方规则分账。账户开立与配置在易宝后台完成，本系统只同步状态。</div>
+                      <div>· 每个经营主体对应一个签约主体，由签约主体承接客户合同与收款。</div>
+                      <div>· 停用后该主体不再被下单匹配为签约主体，历史订单与结算不受影响。</div>
+                    </div>
+                  </el-alert>
+
+                  <div class="filter-bar">
+                    <el-input v-model="keyword" placeholder="主体名称 / 统一社会信用代码" clearable style="width: 260px">
+                      <template #prefix><el-icon><Search /></el-icon></template>
+                    </el-input>
+                    <el-select v-model="statusFilter" placeholder="启用状态" clearable style="width: 130px">
+                      <el-option label="启用" value="启用"></el-option>
+                      <el-option label="停用" value="停用"></el-option>
+                    </el-select>
+                    <el-button type="primary" size="small" @click="handleAdd">
+                      <el-icon><Plus /></el-icon> 新增主体
+                    </el-button>
+                  </div>
+
+                  <el-table :data="pagedData" style="width: 100%">
+                    <el-table-column label="主体名称" min-width="280">
+                      <template #default="{ row }">
+                        <div class="entity-name">{{ row.name }}</div>
+                        <div v-if="row.address" class="entity-note">{{ row.address }}</div>
+                        <div v-if="row.note" class="entity-note">{{ row.note }}</div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="统一社会信用代码" width="190">
+                      <template #default="{ row }"><span class="credit-code">{{ row.creditCode }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="服务电话" width="130">
+                      <template #default="{ row }"><span class="credit-code">{{ row.servicePhone || '—' }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="E签宝账号ID" width="180">
+                      <template #default="{ row }"><span class="credit-code">{{ row.esignAccountId || '—' }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="易宝商户号" width="160">
+                      <template #default="{ row }"><span class="credit-code">{{ row.yeepayMerchant || '—' }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="收款账户（脱敏）" width="220">
+                      <template #default="{ row }">
+                        <div v-if="row.acctNo">
+                          <div style="font-size:12px">{{ row.acctBank || '—' }}</div>
+                          <div class="credit-code">{{ maskAcct(row.acctNo) }}</div>
+                          <div v-if="row.acctName" class="entity-note">{{ row.acctName }}</div>
+                        </div>
+                        <span v-else>—</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="是否启用" width="90">
+                      <template #default="{ row }">
+                        <el-tag :type="row.enabled ? 'success' : 'info'" effect="light">{{ row.enabled ? '启用' : '停用' }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="150" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="handleEdit(row)">
+                          <el-icon><Edit /></el-icon> 编辑
+                        </el-button>
+                        <el-button link :type="row.enabled ? 'danger' : 'primary'" style="margin-left:8px" @click="toggleStatus(row)">
+                          {{ row.enabled ? '停用' : '启用' }}
+                        </el-button>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">还没有签约主体，点击右上角「新增主体」录入第一个签约主体</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="currentPage"
+                      :page-size="pageSize"
+                      :total="filteredData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+
+                <!-- Tab 3: 组织架构（部门树） -->
+                <el-tab-pane label="组织架构" name="org">
+                  <el-alert type="info" :closable="false" show-icon style="margin-bottom:16px">
+                    <template #title>组织规则</template>
+                    <div class="rule-list">
+                      <div>· 组织架构：氧阁 → 部门 → 销售顾问 → 客户；签约主体（分公司/子公司）<b>不进入</b>组织架构树。</div>
+                      <div>· 给部门打「销售部门」标记后，该部门才会出现在「主体配置」中参与主体匹配。</div>
+                      <div>· 客户归属销售顾问，销售顾问归属销售部门；月嫂为全公司共享，不归属单一部门。</div>
+                    </div>
+                  </el-alert>
+
+                  <div class="org-layout">
+                    <!-- 左：部门树 -->
+                    <div class="tree-panel">
+                      <div class="tp-title">
+                        <span>部门结构</span>
+                        <el-button size="small" type="primary" link @click="handleAddRoot">
+                          <el-icon><Plus /></el-icon> 新增部门
+                        </el-button>
+                      </div>
+                      <el-tree
+                        :data="tree"
+                        :props="{ label: 'name', children: 'children' }"
+                        node-key="id"
+                        default-expand-all
+                        highlight-current
+                        :expand-on-click-node="false"
+                        @node-click="selectNode"
+                      >
+                        <template #default="{ data }">
+                          <span class="tree-node" :class="{ 'is-sales': data.isSales }">
+                            <el-icon class="tn-icon"><component :is="data.isSales ? 'OfficeBuilding' : 'Folder'" /></el-icon>
+                            <span class="tn-name">{{ data.name }}</span>
+                            <span class="tn-ops">
+                              <el-button link type="primary" size="small" @click.stop="handleAddChild(data)"><el-icon><Plus /></el-icon></el-button>
+                              <el-button link type="primary" size="small" @click.stop="handleEditDept(data)"><el-icon><Edit /></el-icon></el-button>
+                              <el-button v-if="data.id !== 'hq'" link type="danger" size="small" @click.stop="handleDeleteDept(data)"><el-icon><Delete /></el-icon></el-button>
+                            </span>
+                          </span>
+                        </template>
+                      </el-tree>
+                    </div>
+
+                    <!-- 右：部门详情 -->
+                    <div class="content-card" style="margin:0">
+                      <div class="card-header"><span class="card-title">部门详情</span></div>
+                      <div class="card-body">
+                        <div v-if="!currentDept" class="detail-empty">点击左侧部门查看与编辑</div>
+                        <template v-else>
+                          <el-descriptions :column="1" border size="small">
+                            <el-descriptions-item label="部门名称">{{ currentDept.name }}</el-descriptions-item>
+                            <el-descriptions-item label="上级部门">{{ parentName(currentDept) }}</el-descriptions-item>
+                            <el-descriptions-item label="是否销售部门">
+                              <el-switch
+                                v-model="currentDept.isSales"
+                                :disabled="currentDept.id === 'hq'"
+                                active-text="销售部门"
+                                inactive-text="非销售部门"
+                                inline-prompt
+                                @change="onSalesToggle"
+                              />
+                              <div style="font-size:12px;color:var(--pg-text-secondary);margin-top:6px">
+                                {{ currentDept.isSales ? '该部门参与「主体配置」，可按业务配置签约主体。' : '非销售部门不参与主体配置。' }}
+                              </div>
+                            </el-descriptions-item>
+                            <el-descriptions-item label="销售顾问" v-if="currentDept.isSales">
+                              <el-tag v-for="m in currentDept.members" :key="m" class="member-tag" closable @close="removeMember(m)">{{ m }}</el-tag>
+                              <el-button size="small" link type="primary" @click="addMember"><el-icon><Plus /></el-icon> 添加顾问</el-button>
+                            </el-descriptions-item>
+                          </el-descriptions>
+                        </template>
+                      </div>
+                    </div>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </div>
+
+          <!-- 新增/编辑主体 -->
+          <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑主体' : '新增主体'" width="620px">
+            <el-form :model="form" label-width="150px">
+              <el-form-item label="主体名称" required>
+                <el-input v-model="form.name" placeholder="请输入营业执照上的主体全称"></el-input>
+              </el-form-item>
+              <el-form-item label="统一社会信用代码" required>
+                <el-input v-model="form.creditCode" placeholder="18 位统一社会信用代码" maxlength="18"></el-input>
+              </el-form-item>
+
+              <el-divider content-position="left">合同抬头信息（发起合同时自动带入）</el-divider>
+              <el-form-item label="公司地址" required>
+                <el-input v-model="form.address" placeholder="营业执照/合同上的公司地址全称"></el-input>
+              </el-form-item>
+              <el-form-item label="服务电话" required>
+                <el-input v-model="form.servicePhone" placeholder="如：4000139521"></el-input>
+                <div class="form-tip">与主体名称、统一社会信用代码一起，作为合同乙方栏的固定内容自动填充。</div>
+              </el-form-item>
+
+              <el-divider content-position="left">合同签署（E签宝）</el-divider>
+              <el-form-item label="E签宝账号ID">
+                <el-input v-model="form.esignAccountId" placeholder="如：ESB-91310000XXXXXXXX0A"></el-input>
+                <div class="form-tip">E签宝账号ID 在 E签宝 后台查看；合同模板全局共享，发起用统一模板、按签约主体调用其授权公章自动落印。</div>
+              </el-form-item>
+
+              <el-divider content-position="left">收款与分账（易宝）</el-divider>
+              <el-form-item label="易宝商户号">
+                <el-input v-model="form.yeepayMerchant" placeholder="如：YP1001234567"></el-input>
+                <div class="form-tip">收款商户号在易宝后台开立；客户付款进入该主体收款账户，订单结束后按四方规则分账。</div>
+              </el-form-item>
+              <el-form-item label="收款户名">
+                <el-input v-model="form.acctName" placeholder="默认与主体名称一致，可修改" @input="acctNameLinked = false"></el-input>
+              </el-form-item>
+              <el-form-item label="开户银行">
+                <el-input v-model="form.acctBank" placeholder="如：招商银行上海分行XX支行"></el-input>
+              </el-form-item>
+              <el-form-item label="银行账号">
+                <el-input v-model="form.acctNo" placeholder="对公账户号码" maxlength="32"></el-input>
+                <div class="form-tip">三项即为合同乙方栏「收款账户名 / 开户银行 / 银行账号」的自动填充内容，列表中脱敏展示。</div>
+              </el-form-item>
+
+              <el-form-item label="是否启用">
+                <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" inline-prompt></el-switch>
+                <div class="form-tip">启用后可在「主体配置」中被选为签约主体；停用则不再匹配新订单。</div>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="dialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveData">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 新增/编辑部门 -->
+          <el-dialog v-model="deptDialogVisible" :title="isEditDept ? '编辑部门' : '新增部门'" width="480px">
+            <el-form :model="deptForm" label-width="110px">
+              <el-form-item label="部门名称" required>
+                <el-input v-model="deptForm.name" placeholder="如：华东销售部"></el-input>
+              </el-form-item>
+              <el-form-item label="上级部门">
+                <el-input :model-value="deptForm.parentName" readonly></el-input>
+              </el-form-item>
+              <el-form-item label="是否销售部门">
+                <el-switch v-model="deptForm.isSales" active-text="销售部门" inactive-text="非销售部门" inline-prompt></el-switch>
+                <div style="font-size:12px;color:var(--pg-text-secondary);margin-top:4px">销售部门才会出现在「主体配置」中。</div>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="deptDialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveDeptData">保存</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        const activeTab = ref('config');
+
+        // ========== Tab 1: 主体配置（矩阵） ==========
+        const bizOptions = SharedData.BIZ_TYPES;
+        // 销售部门来自组织架构（标记为销售部门的才参与映射），不再硬编码
+        const salesDepts = computed(() => {
+          const out = [];
+          const walk = (list) => (list || []).forEach(n => { if (n.isSales) out.push(n.name); walk(n.children); });
+          walk(tree.value);
+          return out;
+        });
+        // 仅启用且合同抬头档案完整（公司地址 + 服务电话）的主体可被选为签约主体
+        const signableEntities = computed(() => tableData.value.filter(e => e.type !== '总部' && e.enabled !== false && e.address && e.servicePhone));
+        // 签约主体矩阵：唯一数据源，持久化到 SharedStore('ymEntityMatrix')，供订单/客户等页消费
+        const DEFAULT_MATRIX = {
+          '华东销售部|月嫂': '上海XX家政有限公司',
+          '华东销售部|育婴师': '上海XX家政有限公司',
+          '华东销售部|养老': '上海XX照护有限公司',
+          '华南销售部|月嫂': '广州YY家政服务有限公司',
+          '华南销售部|育婴师': '深圳ZZ家政服务有限公司'
+        };
+        const savedMap = ref(SharedStore.loadStore('ymEntityMatrix', DEFAULT_MATRIX));
+        const draftMap = ref({ ...savedMap.value });
+        const keyOf = (d, b) => d + '|' + b;
+        const cellValue = (d, b) => draftMap.value[keyOf(d, b)] || '';
+        const setCell = (d, b, val) => {
+          const k = keyOf(d, b);
+          if (val) draftMap.value[k] = val;
+          else delete draftMap.value[k];
+        };
+        const deptFilter = ref([]);
+        const bizFilter = ref([]);
+        const visibleDepts = computed(() => deptFilter.value.length ? deptFilter.value : salesDepts.value);
+        const visibleBiz = computed(() => bizFilter.value.length ? bizFilter.value : bizOptions);
+        const isDirty = computed(() => JSON.stringify(draftMap.value) !== JSON.stringify(savedMap.value));
+        const uncoveredCombos = computed(() => {
+          const list = [];
+          salesDepts.value.forEach(d => bizOptions.forEach(b => {
+            if (!savedMap.value[keyOf(d, b)]) list.push(d + ' × ' + b);
+          }));
+          return list;
+        });
+        const deptUncoveredCount = (dept) => bizOptions.filter(b => !savedMap.value[keyOf(dept, b)]).length;
+        const saveMatrix = () => {
+          savedMap.value = { ...draftMap.value };
+          SharedStore.saveStore('ymEntityMatrix', savedMap.value);
+          ElementPlus.ElMessage.success('已保存配置，下单将按新规则自动匹配签约主体');
+        };
+        const resetMatrix = () => {
+          draftMap.value = { ...savedMap.value };
+          ElementPlus.ElMessage.info('已重置为已保存的映射');
+        };
+
+        // ========== Tab 2: 主体管理（列表） ==========
+        const tableData = ref([
+          { id: 1, name: '上海XX家政有限公司', creditCode: '91310000XXXXXXXX0A', address: '上海市XX区XX路XX号XX大厦A座10层', servicePhone: '4000139521', esignAccountId: 'ESB-91310000XXXXXXXX0A', yeepayMerchant: 'YP1001234567', acctName: '上海XX家政有限公司', acctBank: '招商银行上海分行南京西路支行', acctNo: '121908845610001', enabled: true, note: '月嫂 / 育婴师签约主体 · E签宝对接主体' },
+          { id: 2, name: '上海XX照护有限公司', creditCode: '91310000XXXXXXXX0B', address: '上海市XX区XX路XX号XX大厦B座6层', servicePhone: '4000139522', esignAccountId: 'ESB-91310000XXXXXXXX0B', yeepayMerchant: 'YP1001234568', acctName: '上海XX照护有限公司', acctBank: '中国银行上海分行徐汇支行', acctNo: '4588610912340002', enabled: true, note: '养老业务签约主体' },
+          { id: 3, name: '广州YY家政服务有限公司', creditCode: '91440100XXXXXXXX1A', address: '广东省广州市XX区XX路XX号XX中心2座501', servicePhone: '4000139523', esignAccountId: 'ESB-91440100XXXXXXXX1A', yeepayMerchant: 'YP1001234569', acctName: '广州YY家政服务有限公司', acctBank: '工商银行广州天河支行', acctNo: '3602810077210033', enabled: true, note: '华南月嫂签约主体' },
+          { id: 4, name: '深圳ZZ家政服务有限公司', creditCode: '91440300XXXXXXXX2A', address: '广东省深圳市南山区科技园XX路XX号XX大厦12层', servicePhone: '4000139524', esignAccountId: 'ESB-91440300XXXXXXXX2A', yeepayMerchant: 'YP1001234570', acctName: '深圳ZZ家政服务有限公司', acctBank: '建设银行深圳分行科技园支行', acctNo: '4420012345670044', enabled: true, note: '华南育婴师签约主体' }
+        ]);
+        const keyword = ref('');
+        const statusFilter = ref('');
+        const currentPage = ref(1);
+        const pageSize = 10;
+        const filteredData = computed(() => tableData.value.filter(item => {
+          const kw = keyword.value.trim();
+          const matchKw = !kw || item.name.includes(kw) || item.creditCode.includes(kw);
+          const matchStatus = !statusFilter.value || (statusFilter.value === '启用') === item.enabled;
+          return matchKw && matchStatus;
+        }));
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+        const dialogVisible = ref(false);
+        const isEdit = ref(false);
+        const editingId = ref(null);
+        const emptyForm = () => ({ name: '', creditCode: '', address: '', servicePhone: '', esignAccountId: '', yeepayMerchant: '', acctName: '', acctBank: '', acctNo: '', enabled: true, note: '' });
+        const form = ref(emptyForm());
+        // 收款户名默认跟随主体名称，用户手动改过则解除联动
+        const acctNameLinked = ref(true);
+        watch(() => (form.value.name || '').trim(), (n) => { if (acctNameLinked.value) form.value.acctName = n; });
+        const maskAcct = (no) => {
+          const s = String(no || '').replace(/\s/g, '');
+          if (!s) return '';
+          return s.length <= 8 ? s : s.slice(0, 4) + ' **** **** ' + s.slice(-4);
+        };
+        const handleAdd = () => {
+          isEdit.value = false;
+          editingId.value = null;
+          form.value = emptyForm();
+          acctNameLinked.value = true;
+          dialogVisible.value = true;
+        };
+        const handleEdit = (row) => {
+          isEdit.value = true;
+          editingId.value = row.id;
+          form.value = { ...emptyForm(), ...row };
+          acctNameLinked.value = !row.acctName || row.acctName === (row.name || '').trim();
+          dialogVisible.value = true;
+        };
+        const saveData = () => {
+          const name = form.value.name.trim();
+          const code = form.value.creditCode.trim().toUpperCase();
+          if (!name) { ElementPlus.ElMessage.warning('请填写主体名称'); return; }
+          if (!code) { ElementPlus.ElMessage.warning('请填写统一社会信用代码'); return; }
+          if (code.length !== 18) { ElementPlus.ElMessage.warning('统一社会信用代码应为 18 位，请核对后重新填写'); return; }
+          const addr = form.value.address.trim();
+          const phone = form.value.servicePhone.trim();
+          if (!addr) { ElementPlus.ElMessage.warning('请填写公司地址（发起合同时自动带入）'); return; }
+          if (!phone) { ElementPlus.ElMessage.warning('请填写服务电话（发起合同时自动带入）'); return; }
+          const dup = tableData.value.find(item => item.creditCode === code && item.id !== editingId.value);
+          if (dup) { ElementPlus.ElMessage.error('该统一社会信用代码已存在（' + dup.name + '），请勿重复录入'); return; }
+          const acctName = (form.value.acctName || '').trim();
+          const acctBank = (form.value.acctBank || '').trim();
+          const acctNo = (form.value.acctNo || '').replace(/\s/g, '');
+          const filledAcct = [acctName, acctBank, acctNo].filter(Boolean).length;
+          if (filledAcct > 0 && filledAcct < 3) { ElementPlus.ElMessage.warning('收款户名 / 开户银行 / 银行账号 需一起填写（合同乙方栏收款账户信息）'); return; }
+          if (acctNo && !/^\d{8,32}$/.test(acctNo)) { ElementPlus.ElMessage.warning('银行账号应为 8–32 位数字'); return; }
+          if (isEdit.value) {
+            const index = tableData.value.findIndex(item => item.id === editingId.value);
+            if (index > -1) tableData.value[index] = { ...tableData.value[index], ...form.value, name, creditCode: code, address: addr, servicePhone: phone, acctName, acctBank, acctNo };
+            ElementPlus.ElMessage.success('已保存主体「' + name + '」');
+          } else {
+            const newId = tableData.value.length ? Math.max(...tableData.value.map(item => item.id)) + 1 : 1;
+            tableData.value.push({ ...form.value, id: newId, name, creditCode: code, address: addr, servicePhone: phone, acctName, acctBank, acctNo });
+            ElementPlus.ElMessage.success('已新增主体「' + name + '」，请在 E签宝 / 易宝 后台完成配置后同步');
+          }
+          dialogVisible.value = false;
+        };
+        const toggleStatus = (row) => {
+          row.enabled = !row.enabled;
+          ElementPlus.ElMessage.success(row.enabled
+            ? ('已启用「' + row.name + '」，可在主体配置中选用')
+            : ('已停用「' + row.name + '」，停用后不再匹配新订单，历史订单与结算不受影响'));
+        };
+
+        // ========== Tab 3: 组织架构（部门树） ==========
+        let idSeq = 100;
+        // 组织架构唯一源：shared-data.js 的 ymOrgTree；本页是编辑入口，改动后写回同一份存储
+        const tree = ref(SharedData.orgTree());
+        const saveOrg = () => SharedData.saveOrgTree(tree.value);
+        const currentDept = ref(null);
+        const selectNode = (data) => { currentDept.value = data; };
+        const findNode = (list, id) => {
+          for (const n of list) {
+            if (n.id === id) return n;
+            const f = findNode(n.children || [], id);
+            if (f) return f;
+          }
+          return null;
+        };
+        const findParent = (list, id, parent) => {
+          for (const n of list) {
+            if (n.id === id) return parent;
+            const f = findParent(n.children || [], id, n);
+            if (f !== undefined) return f;
+          }
+          return undefined;
+        };
+        const parentName = (node) => {
+          const p = findParent(tree.value, node.id, null);
+          return p ? p.name : '—';
+        };
+        const onSalesToggle = () => {
+          saveOrg();
+          ElementPlus.ElMessage.success(currentDept.value.isSales
+            ? ('已将「' + currentDept.value.name + '」标记为销售部门，可在主体配置中配置')
+            : ('已取消「' + currentDept.value.name + '」的销售部门标记'));
+        };
+        const deptDialogVisible = ref(false);
+        const isEditDept = ref(false);
+        const editingDeptId = ref(null);
+        const deptForm = ref({ name: '', isSales: false, parentName: '氧阁', parentId: 'hq' });
+        const handleAddRoot = () => {
+          isEditDept.value = false; editingDeptId.value = null;
+          deptForm.value = { name: '', isSales: false, parentName: '氧阁', parentId: 'hq' };
+          deptDialogVisible.value = true;
+        };
+        const handleAddChild = (node) => {
+          isEditDept.value = false; editingDeptId.value = null;
+          deptForm.value = { name: '', isSales: false, parentName: node.name, parentId: node.id };
+          deptDialogVisible.value = true;
+        };
+        const handleEditDept = (node) => {
+          isEditDept.value = true; editingDeptId.value = node.id;
+          deptForm.value = { name: node.name, isSales: node.isSales, parentName: parentName(node), parentId: null };
+          deptDialogVisible.value = true;
+        };
+        const saveDeptData = () => {
+          const name = deptForm.value.name.trim();
+          if (!name) { ElementPlus.ElMessage.warning('请填写部门名称'); return; }
+          if (isEditDept.value) {
+            const n = findNode(tree.value, editingDeptId.value);
+            if (n) { n.name = name; n.isSales = deptForm.value.isSales; }
+            ElementPlus.ElMessage.success('已保存部门「' + name + '」');
+          } else {
+            const parent = findNode(tree.value, deptForm.value.parentId) || tree.value[0];
+            parent.children = parent.children || [];
+            const node = { id: 'd' + (idSeq++), name, isSales: deptForm.value.isSales, members: [], children: [] };
+            parent.children.push(node);
+            ElementPlus.ElMessage.success('已新增部门「' + name + '」');
+          }
+          saveOrg();
+          deptDialogVisible.value = false;
+        };
+        const handleDeleteDept = (node) => {
+          ElementPlus.ElMessageBox.confirm('删除部门「' + node.name + '」？其下子部门与顾问归属需先处理。', '删除部门', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' })
+            .then(() => {
+              const parent = findParent(tree.value, node.id, null);
+              if (parent) parent.children = parent.children.filter(c => c.id !== node.id);
+              if (currentDept.value && currentDept.value.id === node.id) currentDept.value = null;
+              saveOrg();
+              ElementPlus.ElMessage.success('已删除部门「' + node.name + '」');
+            }).catch(() => {});
+        };
+        const addMember = () => {
+          ElementPlus.ElMessageBox.prompt('输入销售顾问姓名', '添加顾问', { confirmButtonText: '添加', cancelButtonText: '取消', inputPlaceholder: '如：李华' })
+            .then(({ value }) => {
+              const v = (value || '').trim();
+              if (!v) { ElementPlus.ElMessage.warning('请输入顾问姓名'); return; }
+              currentDept.value.members = currentDept.value.members || [];
+              if (currentDept.value.members.includes(v)) { ElementPlus.ElMessage.warning('该顾问已在「' + currentDept.value.name + '」'); return; }
+              currentDept.value.members.push(v);
+              saveOrg();
+              ElementPlus.ElMessage.success('已添加顾问「' + v + '」');
+            }).catch(() => {});
+        };
+        const removeMember = (m) => {
+          currentDept.value.members = currentDept.value.members.filter(x => x !== m);
+          saveOrg();
+          ElementPlus.ElMessage.success('已移除顾问「' + m + '」');
+        };
+
+        return {
+          activeTab,
+          // Tab 1
+          bizOptions, salesDepts, signableEntities, deptFilter, bizFilter, visibleDepts, visibleBiz,
+          cellValue, setCell, isDirty, uncoveredCombos, deptUncoveredCount, saveMatrix, resetMatrix,
+          // Tab 2
+          tableData, keyword, statusFilter, currentPage, pageSize, filteredData, pagedData,
+          dialogVisible, isEdit, form, handleAdd, handleEdit, saveData, toggleStatus,
+          maskAcct, acctNameLinked,
+          // Tab 3
+          tree, currentDept, selectNode, parentName, onSalesToggle,
+          deptDialogVisible, isEditDept, deptForm, handleAddRoot, handleAddChild, handleEditDept, saveDeptData, handleDeleteDept,
+          addMember, removeMember
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

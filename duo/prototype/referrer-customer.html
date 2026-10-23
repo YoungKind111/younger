@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>推荐人管理（客户）</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.css">
+  <link rel="stylesheet" href="shared-styles.css">
+  <style>
+    /* 页面级样式：推荐客户管理 */
+    .head-hint { font-size: 12px; color: var(--pg-text-secondary); margin-left: 8px; font-weight: 400; }
+    .rule-list { line-height: 1.9; font-size: 13px; }
+    .amount-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .ref-name { font-weight: 600; color: var(--pg-text); }
+    .ref-sub { font-size: 12px; color: var(--pg-text-secondary); margin-top: 2px; }
+
+    /* 佣金结算列表（参考真实系统） */
+    .expand-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 24px; padding: 4px 8px 12px; }
+    .eg-item { font-size: 13px; color: var(--pg-text-secondary); }
+    .eg-item b { color: var(--pg-text); font-weight: 600; margin-left: 6px; }
+    .expand-sec-title { font-size: 13px; font-weight: 700; color: var(--pg-text); margin: 4px 8px 8px; }
+    .rec-list { padding: 0 8px 8px; }
+    .rec-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--pg-text-secondary); line-height: 2; }
+    .rec-empty { font-size: 12px; color: var(--pg-text-secondary); padding: 0 8px 8px; }
+
+    /* 弹窗通用 */
+    .sec-bar { border-left: 3px solid var(--pg-primary); padding-left: 8px; font-weight: 700; font-size: 14px; margin: 16px 0 10px; }
+    .sec-bar:first-child { margin-top: 0; }
+    .dialog-sub { font-size: 12px; color: var(--pg-text-secondary); margin: -4px 0 14px; }
+    .status-box-row { display: flex; gap: 16px; margin-bottom: 16px; }
+    .status-box { flex: 1; }
+    .status-box .sb-l { font-size: 12px; color: var(--pg-text-secondary); margin-bottom: 6px; }
+    .status-box .sb-v { border: 1px solid #bfe6cf; background: #e9f7ef; border-radius: 6px; padding: 10px; text-align: center; font-weight: 600; color: var(--pg-success); }
+    .status-box .sb-v.warn { border-color: #f0dca8; background: #fdf6e3; color: #8a6d1a; }
+    .status-box .sb-v.danger { border-color: #f3c1c6; background: #fdecee; color: var(--pg-danger); }
+    .bank-card { border: 1px solid var(--pg-border); border-radius: 8px; padding: 14px 18px; background: #fafbfc; display: flex; gap: 32px; margin-bottom: 6px; }
+    .bank-col { flex: 1; font-size: 13px; color: var(--pg-text-secondary); line-height: 2; }
+    .bank-col b { color: var(--pg-text); font-size: 14px; }
+    .cd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 24px; font-size: 13px; }
+    .cd-grid .k { color: var(--pg-text-secondary); margin-bottom: 4px; }
+    .cd-grid .v { font-weight: 700; color: var(--pg-text); font-size: 15px; }
+    .estimate-line { text-align: right; margin-top: 14px; font-size: 13px; color: var(--pg-text-secondary); }
+    .estimate-line b { font-size: 22px; color: var(--pg-danger); margin-left: 8px; font-variant-numeric: tabular-nums; }
+
+    /* 推荐人详情 */
+    .ref-stat-card { border: 1px solid var(--pg-border); border-radius: 8px; padding: 14px 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 24px; background: #fafbfc; margin-bottom: 14px; }
+    .ref-stat-card .k { font-size: 12px; color: var(--pg-text-secondary); }
+    .ref-stat-card .v { font-weight: 700; font-size: 16px; margin-top: 4px; color: var(--pg-text); }
+    .ref-stat-card .v.blue { color: var(--pg-primary); }
+    .ref-stat-card .v.red { color: var(--pg-danger); }
+    .ref-card { border: 1px solid var(--pg-border); border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; }
+
+    /* 审批弹窗 */
+    .approve-dialog-body { display: flex; gap: 16px; }
+    .approve-left { flex: 1.2; min-width: 0; }
+    .approve-right { flex: 1; min-width: 0; border-left: 1px solid var(--pg-border); padding-left: 16px; }
+    .reason-box { background: #e9f7ef; border: 1px solid #bfe6cf; border-radius: 6px; padding: 10px 12px; font-size: 13px; line-height: 1.8; }
+    .reason-box .rk { color: var(--pg-text-secondary); font-size: 12px; }
+    .attach-chip { display: inline-block; background: #eef4ff; color: var(--pg-primary); border-radius: 4px; padding: 2px 8px; font-size: 12px; margin: 4px 6px 0 0; }
+    .node-warn { background: #fdf6e3; border: 1px solid #f0dca8; border-radius: 6px; padding: 8px 12px; font-size: 12px; color: #8a6d1a; line-height: 1.7; margin-top: 12px; }
+    .tl-item { border: 1px solid var(--pg-border); border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; position: relative; }
+    .tl-item::before { content: ""; position: absolute; left: -9px; top: 14px; width: 6px; height: 6px; border-radius: 50%; background: var(--pg-primary); }
+    .tl-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--pg-text-secondary); }
+    .tl-who { font-size: 13px; font-weight: 600; color: var(--pg-text); margin: 2px 0; }
+    .tl-op { font-size: 12px; color: var(--pg-text-secondary); }
+
+    /* 申请弹窗 */
+    .kv-row { display: flex; align-items: center; margin-bottom: 10px; font-size: 13px; }
+    .kv-row .k { width: 70px; text-align: right; color: var(--pg-text-secondary); margin-right: 14px; flex: 0 0 auto; }
+    .kv-row .v { font-weight: 600; color: var(--pg-text); }
+    .kv-row .v.muted { font-weight: 400; color: var(--pg-text-secondary); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.3/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="shared-menu.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    SharedMenu.initPageLayout('referrer-customer', {
+      title: '推荐人管理（客户）',
+      breadcrumb: '人员管理 / 推荐人管理（客户）'
+    });
+
+    SharedMenu.createVueApp({
+      template: `
+        <div>
+          <div class="content-card">
+            <div class="card-header">
+              <span class="card-title">推荐人管理（客户）
+                <span class="head-hint">推荐客户签约下单，佣金按命中规则计算；申请→审批→分账闭环</span>
+              </span>
+            </div>
+            <div class="card-body">
+              <el-tabs v-model="activeTab" type="border-card">
+                <!-- Tab 1: 推荐人列表 -->
+                <el-tab-pane label="推荐人列表" name="list">
+                  <el-alert type="info" :closable="false" show-icon style="margin-bottom:16px">
+                    <template #title>推荐客户规则</template>
+                    <div class="rule-list">
+                      <div>· 推荐客户签约下单后生成佣金结算单，佣金按命中规则计算（如 客户阶梯第1单 固定200元 / 员工介绍 固定200元）。</div>
+                      <div>· 介绍类型：客户介绍 / 员工介绍；推荐人类型：老客户 / 月嫂 / 员工。</div>
+                      <div>· 推荐人不可查看订单详情，仅可见佣金相关数据；不支持发展下级推荐人（无多级推荐）。</div>
+                      <div>· 佣金个税由推荐人自行承担（代扣税需要身份证号）；收款账户与身份信息在编辑弹窗维护。</div>
+                    </div>
+                  </el-alert>
+
+                  <div class="filter-bar">
+                    <el-input v-model="nameFilter" placeholder="请输入推荐人姓名" clearable style="width: 200px"></el-input>
+                    <el-input v-model="phoneFilter" placeholder="请输入手机号" clearable style="width: 200px"></el-input>
+                    <el-select v-model="typeFilter" placeholder="全部" clearable style="width: 160px">
+                      <el-option v-for="t in typeOptions" :key="t" :label="t" :value="t"></el-option>
+                    </el-select>
+                    <el-button type="primary" size="small" @click="doListSearch">搜索</el-button>
+                    <el-button size="small" @click="doListReset">重置</el-button>
+                    <el-button type="primary" size="small" plain @click="handleAdd" style="margin-left:auto">
+                      <el-icon><Plus /></el-icon> 新增推荐人
+                    </el-button>
+                  </div>
+
+                  <el-table :data="pagedData" style="width: 100%">
+                    <el-table-column prop="name" label="姓名" min-width="120"></el-table-column>
+                    <el-table-column label="手机号" min-width="140">
+                      <template #default="{ row }">{{ row.phone || '-' }}</template>
+                    </el-table-column>
+                    <el-table-column label="类型" width="100">
+                      <template #default="{ row }">
+                        <el-tag :type="typeTag(row.type)" effect="plain">{{ row.type }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="refCount" label="推荐人数" width="100" align="center"></el-table-column>
+                    <el-table-column prop="signCount" label="成功签约" width="100" align="center"></el-table-column>
+                    <el-table-column label="累计佣金" width="120" align="right">
+                      <template #default="{ row }"><span class="amount-cell">{{ money(row.totalCommission) }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="钱包" width="90" align="center">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.walletOpened ? 'success' : 'warning'" effect="light">{{ row.walletOpened ? '已开通' : '未开通' }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="160" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="openRefDetail(row)">查看</el-button>
+                        <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
+                        <el-button link type="warning" @click="goWalletOpen(row)">{{ row.walletOpened ? '钱包管理' : '开通钱包' }}</el-button>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">还没有推荐人，点击右上角「新增推荐人」录入第一个推荐人</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="currentPage"
+                      :page-size="pageSize"
+                      :total="filteredData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+
+                <!-- Tab 2: 佣金审批单（佣金结算列表） -->
+                <el-tab-pane label="佣金审批单" name="approval">
+                  <!-- 筛选区 -->
+                  <div class="filter-bar" style="flex-wrap:wrap;row-gap:10px">
+                    <el-input v-model="fReferrer" placeholder="推荐人姓名" clearable style="width: 160px"></el-input>
+                    <el-input v-model="fApplicant" placeholder="申请人姓名" clearable style="width: 160px"></el-input>
+                    <el-input v-model="fCustomer" placeholder="客户姓名" clearable style="width: 160px"></el-input>
+                    <el-input v-model="fOrderNo" placeholder="订单编号" clearable style="width: 200px"></el-input>
+                    <el-select v-model="fType" placeholder="全部介绍类型" clearable style="width: 140px">
+                      <el-option label="客户介绍" value="客户介绍"></el-option>
+                      <el-option label="员工介绍" value="员工介绍"></el-option>
+                    </el-select>
+                    <el-select v-model="fStatus" placeholder="全部审批状态" clearable style="width: 140px">
+                      <el-option v-for="s in ['未申请','审批中','已通过','已拒绝','已撤回']" :key="s" :label="s" :value="s"></el-option>
+                    </el-select>
+                    <el-select v-model="fPay" placeholder="全部分账状态" clearable style="width: 140px">
+                      <el-option v-for="s in ['待分账','已分账','分账失败']" :key="s" :label="s" :value="s"></el-option>
+                    </el-select>
+                    <el-button type="primary" size="small" @click="doSearch">搜索</el-button>
+                    <el-button size="small" @click="doReset">重置</el-button>
+                    <el-button size="small" plain @click="refreshStatuses">更新审批和分账状态</el-button>
+                    <el-checkbox v-model="myTodo" border size="small">只看我待审</el-checkbox>
+                  </div>
+
+                  <!-- 佣金结算列表 -->
+                  <div style="font-weight:600;font-size:14px;margin:14px 0 10px">佣金结算列表</div>
+                  <el-table :data="pagedApprovalData" style="width: 100%">
+                    <el-table-column type="expand" width="70" label="展开/收起">
+                      <template #default="{ row }">
+                        <div style="padding: 4px 16px 8px; background: #fafbfc;">
+                          <div class="expand-grid">
+                            <div class="eg-item">签约套餐金额<b>{{ money(row.order.pkgAmount) }}</b></div>
+                            <div class="eg-item">签约天数<b>{{ row.order.days }}天</b></div>
+                            <div class="eg-item">签约套餐<b>{{ row.order.pkg }}</b></div>
+                            <div class="eg-item">套餐类型<el-tag size="small" effect="plain" style="margin-left:6px">{{ row.order.pkgType }}</el-tag></div>
+                            <div class="eg-item">命中规则<b>{{ row.order.rule }}</b></div>
+                            <div class="eg-item">预估佣金<b>{{ money(row.order.estimate) }}</b></div>
+                            <div class="eg-item">订单编号<b style="font-weight:400">{{ row.order.orderNo }}</b></div>
+                            <div class="eg-item">收款状态<el-tag size="small" type="warning" effect="plain" style="margin-left:6px">{{ row.order.payState }}</el-tag></div>
+                          </div>
+                          <div class="expand-sec-title">审批记录</div>
+                          <div v-if="row.records && row.records.length" class="rec-list">
+                            <div v-for="(rec, i) in row.records" :key="i" class="rec-item">
+                              <el-icon size="12"><Clock /></el-icon>
+                              <span>{{ rec.date }}</span>
+                              <span style="color:var(--pg-text);font-weight:600">{{ rec.person }}</span>
+                              <el-tag size="small" :type="recActionType(rec.action)" effect="plain">{{ rec.action }}</el-tag>
+                              <span v-if="rec.nextNode && rec.nextNode !== '-'">→ {{ rec.nextNode }}</span>
+                              <span v-if="rec.opinion && rec.opinion !== '-'">（{{ rec.opinion }}）</span>
+                            </div>
+                          </div>
+                          <div v-else class="rec-empty">暂无审批记录</div>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="signDate" label="客户签约时间" width="110"></el-table-column>
+                    <el-table-column prop="customerName" label="客户名称" width="100">
+                      <template #default="{ row }"><span style="font-weight:600">{{ row.customerName }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="申请佣金" width="100" align="right">
+                      <template #default="{ row }">
+                        <span v-if="row.applyAmount == null" style="color:var(--pg-danger)">-</span>
+                        <span v-else class="amount-cell" style="color:var(--pg-danger)">{{ money(row.applyAmount) }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="实际佣金" width="100" align="right">
+                      <template #default="{ row }">
+                        <span v-if="row.actualAmount == null" style="color:var(--pg-danger)">-</span>
+                        <span v-else class="amount-cell" style="color:var(--pg-danger)">{{ money(row.actualAmount) }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="salesName" label="订单归属销售" width="110"></el-table-column>
+                    <el-table-column prop="referrerName" label="推荐人" width="100"></el-table-column>
+                    <el-table-column label="介绍类型" width="100">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.refType === '客户介绍' ? 'success' : 'primary'" effect="plain">{{ row.refType }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="申请人" width="90">
+                      <template #default="{ row }">{{ row.applicant || '-' }}</template>
+                    </el-table-column>
+                    <el-table-column label="申请人部门" width="110">
+                      <template #default="{ row }">{{ row.applicantDept || '-' }}</template>
+                    </el-table-column>
+                    <el-table-column label="申请时间" width="150">
+                      <template #default="{ row }">{{ row.applyTime || '-' }}</template>
+                    </el-table-column>
+                    <el-table-column label="审批状态" width="90">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="approvalStatusType(row.status)" effect="light">{{ row.status }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="分账状态" width="90">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="payStatusType(row.payStatus)" effect="light">{{ row.payStatus }}</el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="170" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="viewApproval(row)">查看</el-button>
+                        <el-button v-if="row.status === '未申请'" size="small" type="primary" @click="openApply(row)">申请</el-button>
+                        <el-button v-if="row.status === '审批中'" size="small" @click="openApprove(row)">审批</el-button>
+                        <el-button v-if="row.status === '已通过' && row.payStatus === '待分账'" link type="primary" @click="executeSplit(row)">执行分账</el-button>
+                        <el-button v-if="row.status === '已通过' && row.payStatus === '分账失败'" link type="danger" @click="executeSplit(row)">重新发起</el-button>
+                        <el-button v-if="row.status === '已撤回'" size="small" link type="primary" @click="reapplyCommission(row)">重新申请</el-button>
+                      </template>
+                    </el-table-column>
+                    <template #empty>
+                      <div style="padding:24px;color:var(--pg-text-secondary)">暂无佣金结算单</div>
+                    </template>
+                  </el-table>
+
+                  <div class="pagination-bar">
+                    <el-pagination
+                      v-model:current-page="approvalCurrentPage"
+                      :page-size="approvalPageSize"
+                      :total="filteredApprovalData.length"
+                      layout="total, prev, pager, next"
+                      background
+                    ></el-pagination>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </div>
+          </div>
+
+          <!-- 新增/编辑推荐人 -->
+          <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑推荐人' : '新增推荐人'" width="520px">
+            <div class="dialog-sub">维护推荐人的收款账户与身份信息</div>
+            <el-form :model="form" label-width="90px">
+              <div class="sec-bar">基本信息</div>
+              <el-form-item label="姓名" required>
+                <el-input v-model="form.name" placeholder="请输入姓名"></el-input>
+              </el-form-item>
+              <el-form-item label="手机号">
+                <el-input v-model="form.phone" placeholder="请输入手机号" maxlength="11"></el-input>
+              </el-form-item>
+              <el-form-item label="推荐人类型">
+                <el-select v-model="form.type" :disabled="isEdit" style="width:100%">
+                  <el-option v-for="t in typeOptions" :key="t" :label="t" :value="t"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="历史签约单">
+                <el-input :model-value="form.historyOrders || 0" disabled></el-input>
+              </el-form-item>
+
+              <div class="sec-bar">银行账户</div>
+              <el-form-item label="开户行">
+                <el-input v-model="form.bank.bank" placeholder="请输入开户行"></el-input>
+              </el-form-item>
+              <el-form-item label="支行">
+                <el-input v-model="form.bank.branch" placeholder="请输入支行"></el-input>
+              </el-form-item>
+              <el-form-item label="收款账号">
+                <el-input v-model="form.bank.account" placeholder="请输入收款账号"></el-input>
+              </el-form-item>
+              <el-form-item label="户名">
+                <el-input v-model="form.bank.accountName" placeholder="请输入户名"></el-input>
+              </el-form-item>
+              <el-form-item label="身份证号">
+                <el-input v-model="form.bank.idcard" placeholder="请输入身份证号（代扣税需要）"></el-input>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="dialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="saveData">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 推荐人详情 -->
+          <el-dialog v-model="refDetailVisible" title="推荐人详情" width="560px">
+            <div class="dialog-sub">推荐人档案、银行账户与成功签约明细</div>
+            <div v-if="curRef.id">
+              <div class="ref-stat-card">
+                <div><div class="k">姓名</div><div class="v">{{ curRef.name }}</div></div>
+                <div><div class="k">手机号</div><div class="v">{{ curRef.phone || '-' }}</div></div>
+                <div><div class="k">累计推荐</div><div class="v">{{ curRef.refCount }} 人</div></div>
+                <div><div class="k">成功签约</div><div class="v">{{ curRef.signCount }} 单</div></div>
+                <div><div class="k">累计佣金</div><div class="v blue">{{ money(curRef.totalCommission) }}</div></div>
+                <div><div class="k">待发放佣金</div><div class="v red">{{ money(curRef.pendingCommission) }}</div></div>
+                <div><div class="k">钱包是否开通</div><div class="v"><el-tag size="small" :type="curRef.walletOpened ? 'success' : 'warning'" effect="light">{{ curRef.walletOpened ? '已开通' : '未开通' }}</el-tag></div></div>
+              </div>
+
+              <div class="ref-card">
+                <div class="sec-bar">银行账户信息</div>
+                <div class="cd-grid">
+                  <div><div class="k">开户行</div><div class="v">{{ curRef.bank.bank }}</div></div>
+                  <div><div class="k">支行</div><div class="v">{{ curRef.bank.branch }}</div></div>
+                  <div><div class="k">收款账号</div><div class="v">{{ curRef.bank.account }}</div></div>
+                  <div><div class="k">户名</div><div class="v">{{ curRef.bank.accountName }}</div></div>
+                  <div><div class="k">身份证号</div><div class="v">{{ curRef.bank.idcard }}</div></div>
+                </div>
+              </div>
+
+              <div class="ref-card">
+                <div class="sec-bar">成功签约客户 （{{ (curRef.signCustomers || []).length }}单）</div>
+                <el-table :data="curRef.signCustomers || []" size="small" style="width:100%">
+                  <el-table-column prop="date" label="签约日期" width="110"></el-table-column>
+                  <el-table-column prop="customer" label="客户姓名" width="100"></el-table-column>
+                  <el-table-column prop="phone" label="手机号" min-width="140"></el-table-column>
+                  <el-table-column prop="pkg" label="签署套餐" min-width="140"></el-table-column>
+                  <template #empty>
+                    <div style="padding:16px;color:var(--pg-text-secondary)">暂无成功签约客户</div>
+                  </template>
+                </el-table>
+              </div>
+            </div>
+            <template #footer>
+              <el-button @click="refDetailVisible = false">关闭</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 查看详情弹窗（佣金结算单） -->
+          <el-dialog v-model="detailVisible" title="佣金结算单详情" width="960px">
+            <div v-if="currentDetail">
+              <!-- 状态 -->
+              <div class="status-box-row">
+                <div class="status-box">
+                  <div class="sb-l">审批状态</div>
+                  <div class="sb-v" :class="{ warn: currentDetail.status === '审批中', danger: currentDetail.status === '已拒绝' }">{{ currentDetail.status }}</div>
+                </div>
+                <div class="status-box">
+                  <div class="sb-l">打款状态</div>
+                  <div class="sb-v" :class="{ warn: currentDetail.payStatus === '待分账', danger: currentDetail.payStatus === '分账失败' }">{{ payDisplay(currentDetail.payStatus) }}</div>
+                </div>
+              </div>
+
+              <!-- 推荐人银行信息 -->
+              <div class="bank-card">
+                <div class="bank-col">
+                  <div><b>推荐人： {{ currentDetail.bank.referrer }}</b></div>
+                  <div>手机号： {{ currentDetail.bank.phone }}</div>
+                  <div>身份证： {{ currentDetail.bank.idcard }}</div>
+                </div>
+                <div class="bank-col">
+                  <div>开户行： {{ currentDetail.bank.bank }}</div>
+                  <div>支行： {{ currentDetail.bank.branch }}</div>
+                  <div>账号： {{ currentDetail.bank.account }}</div>
+                  <div>户名： {{ currentDetail.bank.accountName }}</div>
+                </div>
+              </div>
+
+              <!-- 佣金明细 -->
+              <div class="sec-bar">佣金明细</div>
+              <div class="cd-grid">
+                <div><div class="k">客户名称</div><div class="v">{{ currentDetail.customerName }}</div></div>
+                <div><div class="k">合同金额</div><div class="v">{{ money(currentDetail.order.pkgAmount) }}</div></div>
+                <div><div class="k">套餐天数</div><div class="v">{{ currentDetail.order.days }}</div></div>
+              </div>
+              <div style="margin-top:12px;font-size:13px">
+                <div class="k" style="color:var(--pg-text-secondary);margin-bottom:4px">命中规则</div>
+                <div style="font-weight:700;font-size:15px">{{ currentDetail.order.rule }}</div>
+              </div>
+              <div class="estimate-line">预估佣金：<b>{{ money(currentDetail.order.estimate) }}</b></div>
+
+              <!-- 审批记录 -->
+              <div class="sec-bar">审批记录</div>
+              <el-table :data="currentDetail.records" size="small" style="width:100%">
+                <el-table-column prop="person" label="审核人" width="90"></el-table-column>
+                <el-table-column prop="date" label="审核日期" width="150"></el-table-column>
+                <el-table-column prop="opinion" label="审核意见" min-width="110"></el-table-column>
+                <el-table-column prop="action" label="操作" width="90"></el-table-column>
+                <el-table-column prop="nextNode" label="下一节点" width="130"></el-table-column>
+                <el-table-column label="下一节点审批人" min-width="260">
+                  <template #default="{ row: rec }">
+                    <template v-if="rec.nextApprovers && rec.nextApprovers.length">
+                      <span v-for="name in rec.nextApprovers" :key="name" style="margin-right:12px;font-size:12px;color:var(--pg-text-secondary)">{{ name }}</span>
+                      <el-tag v-if="rec.actor" size="small" type="success" effect="light">{{ rec.actor }} ✓</el-tag>
+                    </template>
+                    <span v-else style="color:var(--pg-text-secondary)">-</span>
+                  </template>
+                </el-table-column>
+                <template #empty>
+                  <div style="padding:16px;color:var(--pg-text-secondary)">暂无审批记录</div>
+                </template>
+              </el-table>
+            </div>
+            <template #footer>
+              <el-button @click="detailVisible = false">关闭</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 佣金申请弹窗 -->
+          <el-dialog v-model="applyDialogVisible" title="佣金申请" width="520px">
+            <div v-if="currentApproval">
+              <div class="sec-bar">推荐人银行信息</div>
+              <div class="kv-row"><span class="k">推荐人</span><span class="v">{{ currentApproval.bank.referrer }}</span></div>
+              <div class="kv-row"><span class="k">开户行</span><span class="v" :class="{ muted: currentApproval.bank.bank === '-' }">{{ currentApproval.bank.bank }}</span></div>
+              <div class="kv-row"><span class="k">支行</span><span class="v" :class="{ muted: currentApproval.bank.branch === '-' }">{{ currentApproval.bank.branch }}</span></div>
+              <div class="kv-row"><span class="k">账号</span><span class="v" :class="{ muted: currentApproval.bank.account === '-' }">{{ currentApproval.bank.account }}</span></div>
+              <div class="kv-row"><span class="k">户名</span><span class="v" :class="{ muted: currentApproval.bank.accountName === '-' }">{{ currentApproval.bank.accountName }}</span></div>
+              <el-alert v-if="currentApproval.bank.bank === '-'" type="warning" :closable="false" show-icon style="margin:4px 0 6px">
+                <template #title>
+                  <span style="font-size:12px">请先完善推荐人收款信息后再申请佣金</span>
+                  <el-link type="primary" style="float:right;font-size:12px" @click="goCompleteBank">去完善</el-link>
+                </template>
+              </el-alert>
+
+              <div class="sec-bar">佣金信息</div>
+              <div class="kv-row">
+                <span class="k">税前佣金</span>
+                <el-input-number v-model="applyForm.amount" :min="0" :step="50" :precision="2" style="width:180px"></el-input-number>
+                <span style="margin-left:12px;font-size:12px;color:var(--pg-text-secondary)">原计算金额 {{ money(currentApproval.order.estimate) }}</span>
+              </div>
+
+              <div class="sec-bar">申请信息</div>
+              <div class="kv-row" style="align-items:flex-start">
+                <span class="k" style="margin-top:6px"><span style="color:var(--pg-danger)">*</span> 申请事由</span>
+                <el-input v-model="applyForm.reason" type="textarea" :rows="4" placeholder="请输入申请事由" style="flex:1"></el-input>
+              </div>
+              <div class="kv-row" style="align-items:flex-start">
+                <span class="k" style="margin-top:6px">附件</span>
+                <div style="flex:1">
+                  <el-upload action="#" :auto-upload="false" multiple>
+                    <el-button size="small">选择文件</el-button>
+                  </el-upload>
+                  <div style="font-size:12px;color:var(--pg-text-secondary);margin-top:4px">支持上传图片、PDF 等附件，可多选</div>
+                </div>
+              </div>
+            </div>
+            <template #footer>
+              <el-button @click="applyDialogVisible = false">取消</el-button>
+              <el-button type="primary" @click="confirmApply">确认申请</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 审批对话框（节点审批 + 审批意见时间轴） -->
+          <el-dialog v-model="approvalDialogVisible" :title="approveTitle" width="900px">
+            <div class="approve-dialog-body">
+              <div class="approve-left">
+                <div style="font-size:12px;color:var(--pg-text-secondary);margin-bottom:10px">
+                  当前审批人：{{ currentNodeApprovers.join('、') || '—' }}
+                </div>
+                <div class="reason-box">
+                  <div class="rk">申请事由</div>
+                  <div>{{ approveReason }}</div>
+                  <div class="rk" style="margin-top:6px">附件</div>
+                  <div>
+                    <span class="attach-chip">5e2ca7ebb7c54e2ededaf997352230fc.png</span>
+                    <span class="attach-chip">6a691d47855939486a3eaeb21642b0ba.png</span>
+                  </div>
+                </div>
+                <div style="margin-top:12px">
+                  <div class="rk" style="font-size:12px;color:var(--pg-text-secondary);margin-bottom:4px">备注</div>
+                  <el-input v-model="approvalForm.opinion" type="textarea" :rows="4" placeholder="请输入审核备注"></el-input>
+                </div>
+                <div class="node-warn">
+                  当前节点审批人为「{{ currentNodeApprovers.join('、') || '—' }}」，您暂无该节点的待办任务，无法在此审批。（原型演示：按钮可点击）
+                </div>
+              </div>
+              <div class="approve-right">
+                <div style="font-weight:700;font-size:14px;margin-bottom:4px">审批意见时间轴</div>
+                <div style="font-size:12px;color:var(--pg-text-secondary);margin-bottom:12px">查看当前申请之前各环节的审批记录</div>
+                <div v-if="currentApproval && currentApproval.records && currentApproval.records.length">
+                  <div v-for="(rec, i) in currentApproval.records" :key="i" class="tl-item">
+                    <div class="tl-head"><span>{{ rec.action }}</span><span>{{ rec.date }}</span></div>
+                    <div class="tl-who">{{ rec.person }}</div>
+                    <div class="tl-op">审批意见： {{ rec.opinion || '-' }}</div>
+                  </div>
+                </div>
+                <div v-else style="font-size:12px;color:var(--pg-text-secondary)">暂无审批记录</div>
+              </div>
+            </div>
+            <template #footer>
+              <el-button type="danger" @click="submitApproval('reject')">拒绝</el-button>
+              <el-button type="primary" @click="submitApproval('approve')">通过</el-button>
+            </template>
+          </el-dialog>
+        </div>
+      `,
+      setup() {
+        const activeTab = ref('list');
+        const typeOptions = ['老客户', '月嫂', '员工'];
+        const emptyBank = (name) => ({ referrer: name, phone: '-', idcard: '-', bank: '-', branch: '-', account: '-', accountName: '-' });
+
+        // ========== 推荐人列表 ==========
+        const tableData = ref(SharedData.referrerCustomers());
+
+        const nameFilter = ref('');
+        const phoneFilter = ref('');
+        const typeFilter = ref('');
+        const currentPage = ref(1);
+        const pageSize = 10;
+
+        const filteredData = computed(() => tableData.value.filter(item => {
+          const nm = nameFilter.value.trim();
+          const ph = phoneFilter.value.trim();
+          const matchName = !nm || item.name.includes(nm);
+          const matchPhone = !ph || (item.phone || '').includes(ph);
+          const matchType = !typeFilter.value || item.type === typeFilter.value;
+          return matchName && matchPhone && matchType;
+        }));
+
+        const pagedData = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredData.value.slice(start, start + pageSize);
+        });
+
+        const doListSearch = () => { ElementPlus.ElMessage.success('搜索完成，共 ' + filteredData.value.length + ' 条'); };
+        const doListReset = () => { nameFilter.value = ''; phoneFilter.value = ''; typeFilter.value = ''; };
+
+        const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
+        const typeTag = (t) => ({ '老客户': 'success', '月嫂': 'warning', '员工': 'primary' }[t] || 'info');
+
+        // ---------- 新增/编辑 ----------
+        const dialogVisible = ref(false);
+        const isEdit = ref(false);
+        const editingId = ref(null);
+        const emptyForm = () => ({ name: '', phone: '', type: '老客户', historyOrders: 0, bank: { bank: '', branch: '', account: '', accountName: '', idcard: '' } });
+        const form = ref(emptyForm());
+
+        const handleAdd = () => {
+          isEdit.value = false;
+          editingId.value = null;
+          form.value = emptyForm();
+          dialogVisible.value = true;
+        };
+
+        const handleEdit = (row) => {
+          isEdit.value = true;
+          editingId.value = row.id;
+          form.value = { name: row.name, phone: row.phone, type: row.type, historyOrders: row.historyOrders, walletOpened: row.walletOpened, bank: { ...row.bank } };
+          dialogVisible.value = true;
+        };
+
+        const saveData = () => {
+          const name = form.value.name.trim();
+          if (!name) { ElementPlus.ElMessage.warning('请填写推荐人姓名'); return; }
+          if (isEdit.value) {
+            const index = tableData.value.findIndex(item => item.id === editingId.value);
+            if (index > -1) {
+              tableData.value[index] = { ...tableData.value[index], name, phone: form.value.phone, bank: { ...form.value.bank } };
+              SharedData.upsertReferrer(tableData.value[index]);
+            }
+            ElementPlus.ElMessage.success('已保存推荐人「' + name + '」');
+          } else {
+            const newId = tableData.value.length ? Math.max(...tableData.value.map(item => item.id)) + 1 : 1;
+            const created = {
+              id: newId, name, phone: form.value.phone, type: form.value.type,
+              totalCommission: 0, pendingCommission: 0, refCount: 0, signCount: 0, historyOrders: 0,
+              walletOpened: false, bank: { ...form.value.bank }, signCustomers: []
+            };
+            tableData.value.push(created);
+            SharedData.upsertReferrer(created);
+            ElementPlus.ElMessage.success('已新增推荐人「' + name + '」');
+          }
+          dialogVisible.value = false;
+        };
+
+        // ---------- 推荐人详情 ----------
+        const refDetailVisible = ref(false);
+        const curRef = ref({});
+        const openRefDetail = (row) => {
+          curRef.value = row;
+          refDetailVisible.value = true;
+        };
+
+        // ========== 佣金结算列表（审批单） ==========
+        const approvalData = ref([
+          {
+            id: 1, signDate: '2026-09-23', customerName: '李嘉露', applyAmount: null, actualAmount: null,
+            salesName: '黄清秀', referrerName: '郭敏仪', refType: '客户介绍',
+            applicant: '', applicantDept: '', applyTime: '', status: '未申请', payStatus: '—', node: '',
+            order: { pkgAmount: 12901, days: 26, pkg: 'Y4 Y4月子好帮手', pkgType: '常规套餐', rule: '客户阶梯第1单 固定200元', estimate: 200, orderNo: 'DD202609230494', payState: '收齐定金' },
+            bank: emptyBank('郭敏仪'),
+            records: []
+          },
+          {
+            id: 2, signDate: '2026-09-23', customerName: '徐夏瑶', applyAmount: null, actualAmount: null,
+            salesName: '潘丽媚', referrerName: '朱远婷', refType: '客户介绍',
+            applicant: '', applicantDept: '', applyTime: '', status: '未申请', payStatus: '—', node: '',
+            order: { pkgAmount: 12901, days: 26, pkg: 'Y4 Y4月子好帮手', pkgType: '常规套餐', rule: '客户阶梯第1单 固定200元', estimate: 200, orderNo: 'DD202609230501', payState: '收齐定金' },
+            bank: emptyBank('朱远婷'),
+            records: []
+          },
+          {
+            id: 3, signDate: '2026-09-17', customerName: '张盼', applyAmount: null, actualAmount: null,
+            salesName: '许晓璇', referrerName: '郑昌凌', refType: '客户介绍',
+            applicant: '', applicantDept: '', applyTime: '', status: '未申请', payStatus: '—', node: '',
+            order: { pkgAmount: 16800, days: 42, pkg: 'Y5 Y5尊享月子', pkgType: '常规套餐', rule: '客户阶梯第2单 固定300元', estimate: 300, orderNo: 'DD202609170322', payState: '收齐定金' },
+            bank: emptyBank('郑昌凌'),
+            records: []
+          },
+          {
+            id: 4, signDate: '2026-09-22', customerName: '梁文蔚', applyAmount: 200, actualAmount: 0,
+            salesName: '陈彩芸', referrerName: '胡何霞', refType: '员工介绍',
+            applicant: '陈彩芸', applicantDept: '北滘店', applyTime: '2026-09-23 14:40', status: '审批中', payStatus: '—', node: '销售负责人审批',
+            order: { pkgAmount: 12901, days: 26, pkg: 'Y4 Y4月子好帮手', pkgType: '常规套餐', rule: '员工介绍 固定200元', estimate: 200, orderNo: 'DD202609210429', payState: '收齐定金' },
+            bank: emptyBank('胡何霞'),
+            records: [
+              { person: '陈彩芸', date: '2026-09-23 14:39', opinion: '-', action: '提交', nextNode: '进入审核阶段', nextApprovers: ['邓婉君', '邱家云', '刘天生', '黄秋花', '戴雅静', '植亚来'], actor: null },
+              { person: '陈彩芸', date: '2026-09-23 14:39', opinion: '申请人撤回', action: '撤回', nextNode: '-', nextApprovers: null, actor: null },
+              { person: '陈彩芸', date: '2026-09-23 14:40', opinion: '-', action: '提交', nextNode: '进入审核阶段', nextApprovers: ['邓婉君', '邱家云', '刘天生', '黄秋花', '戴雅静', '植亚来'], actor: null }
+            ]
+          },
+          {
+            id: 5, signDate: '2026-09-14', customerName: '江涛', applyAmount: 200, actualAmount: 200,
+            salesName: '黄蜀仁', referrerName: '江敏玲', refType: '客户介绍',
+            applicant: '黄蜀仁', applicantDept: '广州壹组', applyTime: '2026-09-14 17:32', status: '已通过', payStatus: '已分账', node: '',
+            order: { pkgAmount: 29682, days: 52, pkg: 'Y5 Y5尊享月子', pkgType: '常规套餐', rule: '客户阶梯第1单 固定200元', estimate: 200, orderNo: 'DD202609130494', payState: '收齐全款' },
+            bank: { referrer: '江敏玲', phone: '188****9121', idcard: '440981********7522', bank: '中国工商银行', branch: '广州颐和支行', account: '6212263602057974750', accountName: '江敏玲' },
+            records: [
+              { person: '黄蜀仁', date: '2026-09-14 17:32', opinion: '-', action: '提交', nextNode: '进入审核阶段', nextApprovers: ['邓婉君', '邱家云', '刘天生', '黄秋花', '戴雅静', '植亚来'], actor: '植亚来' },
+              { person: '植亚来', date: '2026-09-15 09:09', opinion: '-', action: '通过', nextNode: '会计审批', nextApprovers: ['覃金群'], actor: '覃金群' },
+              { person: '覃金群', date: '2026-09-15 10:55', opinion: '定金已收齐', action: '通过', nextNode: '财务负责人审批', nextApprovers: ['乔奎'], actor: '乔奎' },
+              { person: '乔奎', date: '2026-09-15 11:26', opinion: '-', action: '通过', nextNode: '总经理审批', nextApprovers: ['卓大龙'], actor: '卓大龙' },
+              { person: '卓大龙', date: '2026-09-16 21:55', opinion: '-', action: '通过', nextNode: '出纳打款', nextApprovers: ['卓小凤'], actor: '卓小凤' },
+              { person: '卓小凤', date: '2026-09-18 14:32', opinion: '-', action: '通过', nextNode: '进入打款阶段', nextApprovers: null, actor: null }
+            ]
+          },
+          {
+            id: 6, signDate: '2026-09-18', customerName: '孙美', applyAmount: 200, actualAmount: 0,
+            salesName: '张丽', referrerName: '王某', refType: '客户介绍',
+            applicant: '张丽', applicantDept: '销售二部', applyTime: '2026-09-18 09:30', status: '已通过', payStatus: '待分账', node: '',
+            order: { pkgAmount: 12901, days: 26, pkg: 'Y4 Y4月子好帮手', pkgType: '常规套餐', rule: '客户阶梯第1单 固定200元', estimate: 200, orderNo: 'DD202609170155', payState: '收齐定金' },
+            bank: { referrer: '王某', phone: '138****6688', idcard: '440***********2189', bank: '建设银行', branch: '广州宝业路支行', account: '6217003320079246685', accountName: '王某' },
+            records: [
+              { person: '张丽', date: '2026-09-18 09:30', opinion: '-', action: '提交', nextNode: '进入审核阶段', nextApprovers: ['邓婉君', '邱家云', '刘天生', '黄秋花', '戴雅静', '植亚来'], actor: '邱家云' },
+              { person: '邱家云', date: '2026-09-18 10:15', opinion: '-', action: '通过', nextNode: '会计审批', nextApprovers: ['覃金群'], actor: '覃金群' },
+              { person: '覃金群', date: '2026-09-18 11:02', opinion: '-', action: '通过', nextNode: '财务负责人审批', nextApprovers: ['乔奎'], actor: '乔奎' },
+              { person: '乔奎', date: '2026-09-18 14:40', opinion: '-', action: '通过', nextNode: '总经理审批', nextApprovers: ['卓大龙'], actor: '卓大龙' },
+              { person: '卓大龙', date: '2026-09-18 18:20', opinion: '-', action: '通过', nextNode: '出纳打款', nextApprovers: ['卓小凤'], actor: '卓小凤' },
+              { person: '卓小凤', date: '2026-09-19 09:10', opinion: '-', action: '通过', nextNode: '进入打款阶段', nextApprovers: null, actor: null }
+            ]
+          },
+          {
+            id: 7, signDate: '2026-09-16', customerName: '吴婷', applyAmount: 300, actualAmount: 0,
+            salesName: '王芳', referrerName: '刘月嫂', refType: '客户介绍',
+            applicant: '王芳', applicantDept: '销售一部', applyTime: '2026-09-16 15:00', status: '已通过', payStatus: '分账失败', node: '',
+            order: { pkgAmount: 16800, days: 42, pkg: 'Y5 Y5尊享月子', pkgType: '常规套餐', rule: '客户阶梯第2单 固定300元', estimate: 300, orderNo: 'DD202609150166', payState: '收齐定金' },
+            bank: emptyBank('刘月嫂'),
+            records: [
+              { person: '王芳', date: '2026-09-16 15:00', opinion: '-', action: '提交', nextNode: '进入审核阶段', nextApprovers: ['邓婉君', '邱家云', '刘天生', '黄秋花', '戴雅静', '植亚来'], actor: '刘天生' },
+              { person: '刘天生', date: '2026-09-16 16:40', opinion: '-', action: '通过', nextNode: '会计审批', nextApprovers: ['覃金群'], actor: '覃金群' },
+              { person: '覃金群', date: '2026-09-16 17:25', opinion: '-', action: '通过', nextNode: '财务负责人审批', nextApprovers: ['乔奎'], actor: '乔奎' },
+              { person: '乔奎', date: '2026-09-17 09:05', opinion: '-', action: '通过', nextNode: '总经理审批', nextApprovers: ['卓大龙'], actor: '卓大龙' },
+              { person: '卓大龙', date: '2026-09-17 20:11', opinion: '-', action: '通过', nextNode: '出纳打款', nextApprovers: ['卓小凤'], actor: '卓小凤' },
+              { person: '卓小凤', date: '2026-09-18 10:00', opinion: '-', action: '通过', nextNode: '进入打款阶段', nextApprovers: null, actor: null }
+            ]
+          },
+          {
+            id: 8, signDate: '2026-09-15', customerName: '郑洁', applyAmount: 200, actualAmount: 0,
+            salesName: '李娜', referrerName: '李某', refType: '客户介绍',
+            applicant: '李娜', applicantDept: '销售三部', applyTime: '2026-09-15 11:00', status: '已拒绝', payStatus: '—', node: '',
+            order: { pkgAmount: 12901, days: 26, pkg: 'Y4 Y4月子好帮手', pkgType: '常规套餐', rule: '客户阶梯第1单 固定200元', estimate: 200, orderNo: 'DD202609140177', payState: '收齐定金' },
+            bank: emptyBank('李某'),
+            records: [
+              { person: '李娜', date: '2026-09-15 11:00', opinion: '-', action: '提交', nextNode: '进入审核阶段', nextApprovers: ['邓婉君', '邱家云', '刘天生', '黄秋花', '戴雅静', '植亚来'], actor: '邓婉君' },
+              { person: '邓婉君', date: '2026-09-15 14:20', opinion: '推荐关系存疑', action: '拒绝', nextNode: '-', nextApprovers: null, actor: null }
+            ]
+          }
+        ]);
+
+        // 审批节点链（真实系统）：销售负责人审批 → 会计审批 → 财务负责人审批 → 总经理审批 → 出纳打款
+        const CHAIN = ['销售负责人审批', '会计审批', '财务负责人审批', '总经理审批', '出纳打款'];
+        const NODE_APPROVERS = {
+          '销售负责人审批': ['邓婉君', '邱家云', '刘天生', '黄秋花', '戴雅静', '植亚来'],
+          '会计审批': ['覃金群'],
+          '财务负责人审批': ['乔奎'],
+          '总经理审批': ['卓大龙'],
+          '出纳打款': ['卓小凤']
+        };
+
+        // 筛选
+        const fReferrer = ref('');
+        const fApplicant = ref('');
+        const fCustomer = ref('');
+        const fOrderNo = ref('');
+        const fType = ref('');
+        const fStatus = ref('');
+        const fPay = ref('');
+        const myTodo = ref(false);
+        const approvalCurrentPage = ref(1);
+        const approvalPageSize = 10;
+
+        const filteredApprovalData = computed(() => approvalData.value.filter(item => {
+          const matchReferrer = !fReferrer.value.trim() || item.referrerName.includes(fReferrer.value.trim());
+          const matchApplicant = !fApplicant.value.trim() || (item.applicant || '').includes(fApplicant.value.trim());
+          const matchCustomer = !fCustomer.value.trim() || item.customerName.includes(fCustomer.value.trim());
+          const matchOrder = !fOrderNo.value.trim() || item.order.orderNo.includes(fOrderNo.value.trim());
+          const matchType = !fType.value || item.refType === fType.value;
+          const matchStatus = !fStatus.value || item.status === fStatus.value;
+          const matchPay = !fPay.value || item.payStatus === fPay.value;
+          const matchTodo = !myTodo.value || item.status === '审批中';
+          return matchReferrer && matchApplicant && matchCustomer && matchOrder && matchType && matchStatus && matchPay && matchTodo;
+        }));
+
+        const pagedApprovalData = computed(() => {
+          const start = (approvalCurrentPage.value - 1) * approvalPageSize;
+          return filteredApprovalData.value.slice(start, start + approvalPageSize);
+        });
+
+        const doSearch = () => { ElementPlus.ElMessage.success('搜索完成，共 ' + filteredApprovalData.value.length + ' 条'); };
+        const doReset = () => {
+          fReferrer.value = fApplicant.value = fCustomer.value = fOrderNo.value = '';
+          fType.value = fStatus.value = fPay.value = '';
+          myTodo.value = false;
+        };
+        const refreshStatuses = () => { ElementPlus.ElMessage.success('已更新审批和分账状态'); };
+
+        const approvalStatusType = (s) => ({
+          '未申请': 'info',
+          '审批中': 'warning',
+          '已通过': 'success',
+          '已拒绝': 'danger',
+          '已撤回': 'info'
+        }[s] || 'info');
+
+        // 分账状态（无"分账中"中间态）；详情弹窗中按真实系统文案显示打款状态
+        const payStatusType = (s) => ({
+          '待分账': 'info',
+          '已分账': 'success',
+          '分账失败': 'danger'
+        }[s] || 'info');
+        const payDisplay = (s) => ({ '待分账': '未打款', '已分账': '已打款', '分账失败': '未打款' }[s] || s);
+
+        const recActionType = (a) => ({
+          '提交': 'primary', '撤回': 'info', '通过': 'success', '拒绝': 'danger'
+        }[a] || 'info');
+
+        // ---------- 查看详情（佣金结算单） ----------
+        const detailVisible = ref(false);
+        const currentDetail = ref(null);
+        const viewApproval = (row) => {
+          currentDetail.value = row;
+          detailVisible.value = true;
+        };
+
+        // ---------- 佣金申请 ----------
+        const applyDialogVisible = ref(false);
+        const applyForm = ref({ amount: 0, reason: '' });
+        const currentApproval = ref(null);
+
+        const openApply = (row) => {
+          currentApproval.value = row;
+          applyForm.value = { amount: row.order.estimate, reason: '' };
+          applyDialogVisible.value = true;
+        };
+
+        const goCompleteBank = () => {
+          ElementPlus.ElMessage.info('跳转推荐人收款信息维护（原型演示）');
+        };
+
+        const confirmApply = () => {
+          const row = currentApproval.value;
+          if (!applyForm.value.reason.trim()) { ElementPlus.ElMessage.warning('请输入申请事由'); return; }
+          const now = new Date().toLocaleString('zh-CN');
+          row.status = '审批中';
+          row.node = CHAIN[0];
+          row.applicant = row.applicant || row.salesName;
+          row.applicantDept = row.applicantDept || '销售部';
+          row.applyTime = now;
+          row.applyAmount = applyForm.value.amount;
+          row.records.push({ person: row.applicant, date: now, opinion: '-', action: '提交', nextNode: '进入审核阶段', nextApprovers: NODE_APPROVERS[CHAIN[0]], actor: null });
+          applyDialogVisible.value = false;
+          ElementPlus.ElMessage.success('已提交申请，进入' + CHAIN[0]);
+        };
+
+        // ---------- 节点审批 ----------
+        const approvalDialogVisible = ref(false);
+        const approvalForm = ref({ opinion: '' });
+        const approveTitle = computed(() => currentApproval.value ? (currentApproval.value.node || CHAIN[0]) : '审批');
+        const currentNodeApprovers = computed(() => {
+          const node = currentApproval.value ? currentApproval.value.node : '';
+          return NODE_APPROVERS[node] || [];
+        });
+        const approveReason = computed(() => {
+          const r = currentApproval.value;
+          if (!r) return '';
+          return r.referrerName + ' 介绍客户 ' + r.customerName + ' 签单 ' + r.order.pkg + '/' + r.order.days + '天，申请介绍费 ' + r.applyAmount + ' 元';
+        });
+
+        const openApprove = (row) => {
+          currentApproval.value = row;
+          approvalForm.value = { opinion: '' };
+          approvalDialogVisible.value = true;
+        };
+
+        const submitApproval = (mode) => {
+          const row = currentApproval.value;
+          const now = new Date().toLocaleString('zh-CN');
+          const node = row.node || CHAIN[0];
+          const approvers = NODE_APPROVERS[node] || [];
+          const actor = approvers[0] || '审批人';
+          if (mode === 'approve') {
+            if (row.records.length) row.records[row.records.length - 1].actor = actor;
+            const idx = CHAIN.indexOf(node);
+            const nextNode = idx < CHAIN.length - 1 ? CHAIN[idx + 1] : '进入打款阶段';
+            row.records.push({ person: actor, date: now, opinion: approvalForm.value.opinion || '-', action: '通过', nextNode, nextApprovers: NODE_APPROVERS[nextNode] || null, actor: null });
+            if (idx === CHAIN.length - 1) {
+              row.status = '已通过';
+              row.node = '';
+              ElementPlus.ElMessage.success('审批链完成，进入待分账（待执行分账）');
+            } else {
+              row.node = nextNode;
+              ElementPlus.ElMessage.success('已通过，流转至' + nextNode);
+            }
+          } else {
+            if (row.records.length) row.records[row.records.length - 1].actor = actor;
+            row.records.push({ person: actor, date: now, opinion: approvalForm.value.opinion || '-', action: '拒绝', nextNode: '-', nextApprovers: null, actor: null });
+            row.status = '已拒绝';
+            row.node = '';
+            ElementPlus.ElMessage.warning('已拒绝审批');
+          }
+          approvalDialogVisible.value = false;
+        };
+
+        // 执行分账：待分账→已分账（实际佣金=申请佣金）
+        const executeSplit = (row) => {
+          row.payStatus = '已分账';
+          row.actualAmount = row.applyAmount;
+          ElementPlus.ElMessage.success('分账成功：' + row.order.orderNo + '，佣金已发放');
+        };
+
+        const reapplyCommission = (row) => {
+          row.status = '未申请';
+          ElementPlus.ElMessage.success('已重新发起佣金申请：' + row.order.orderNo);
+        };
+
+        // 开通钱包：原型仅提示，不跳转
+        const goWalletOpen = (row) => {
+          ElementPlus.ElMessage.info(row.walletOpened
+            ? '「' + row.name + '」钱包已开通；如需变更请前往「开通钱包」页面处理（原型仅提示，不跳转）'
+            : '请前往「开通钱包」页面为「' + row.name + '」完成开通（原型仅提示，不跳转）');
+        };
+
+        return {
+          activeTab,
+          typeOptions, tableData, nameFilter, phoneFilter, typeFilter,
+          currentPage, pageSize, filteredData, pagedData, doListSearch, doListReset, money, typeTag,
+          dialogVisible, isEdit, form, handleAdd, handleEdit, saveData,
+          refDetailVisible, curRef, openRefDetail, goWalletOpen,
+          approvalData, fReferrer, fApplicant, fCustomer, fOrderNo, fType, fStatus, fPay, myTodo,
+          approvalCurrentPage, approvalPageSize, filteredApprovalData, pagedApprovalData,
+          doSearch, doReset, refreshStatuses,
+          approvalStatusType, payStatusType, payDisplay, recActionType,
+          detailVisible, currentDetail, viewApproval,
+          applyDialogVisible, applyForm, openApply, goCompleteBank, confirmApply,
+          approvalDialogVisible, approvalForm, currentApproval, approveTitle, currentNodeApprovers, approveReason,
+          openApprove, submitApproval, executeSplit, reapplyCommission
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
