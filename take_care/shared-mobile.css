@@ -1,0 +1,104 @@
+/* ==================== 基础 ==================== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica,
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+  background: #e9e9ec;
+}
+
+/* ==================== 手机画布（phone-shell） ==================== */
+/* transform 的作用：让 shell 成为内部 fixed 定位元素（弹窗、悬浮按钮）的包含块，
+   保证 PC 演示时弹层限制在手机壳内，而不是铺满整个浏览器窗口 */
+.phone-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;              /* 修正 iOS Safari 100vh 包含地址栏的问题 */
+  background: #f7f8fa;
+  overflow: hidden;
+  transform: translateZ(0);
+}
+
+/* PC 演示时：居中手机壳（375 x 812） */
+@media (min-width: 480px) {
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+  }
+  .phone-shell {
+    width: 375px;
+    height: 812px;
+    max-height: 92vh;
+    border-radius: 24px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .18);
+  }
+}
+
+/* ==================== 三段式布局：导航 / 内容 / TabBar ==================== */
+#mobile-nav { flex-shrink: 0; }
+#mobile-tabbar { flex-shrink: 0; }
+
+/* 内容区是唯一滚动容器，van-list 的上拉加载基于它 */
+.mobile-content {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ==================== 通用页面元素 ==================== */
+.page-section { padding: 12px; }
+
+/* 列表卡片（移动端替代表格的数据展示形式） */
+.list-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px;
+  font-size: 14px;
+}
+.list-card .card-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.list-card .card-title { font-weight: 600; font-size: 15px; }
+.list-card .card-desc { color: #969799; font-size: 13px; line-height: 1.6; }
+.list-card .card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #f2f2f2;
+  color: #969799;
+  font-size: 12px;
+}
+
+/* 底部弹窗表单 */
+.popup-title {
+  padding: 16px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+}
+.popup-footer { padding: 16px; }
+
+/* 统计宫格（移动端首页常用） */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  padding: 12px;
+}
+.stat-item {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+}
+.stat-item .stat-num { font-size: 24px; font-weight: 600; }
+.stat-item .stat-label { font-size: 12px; color: #969799; margin-top: 4px; }

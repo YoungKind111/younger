@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>护理日报</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    /* ============ 页面级样式：日报预览/详情 ============ */
+    .rp-head { background: linear-gradient(135deg, #ff8a5c, #ff6b9a); margin: 12px; border-radius: 12px; padding: 16px; color: #fff; }
+    .rp-date { font-size: 18px; font-weight: 700; }
+    .rp-sub { font-size: 12px; opacity: .9; margin-top: 4px; }
+    .rp-tags { display: flex; gap: 8px; margin-top: 12px; }
+
+    .panel { background: #fff; margin: 0 12px 12px; border-radius: 10px; padding: 14px; }
+    .panel-title { font-size: 15px; font-weight: 600; color: #323233; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .panel-title .extra { font-size: 11px; color: #969799; font-weight: 400; }
+
+    .mod-row { display: flex; align-items: center; padding: 8px 0; }
+    .mod-name { width: 76px; flex-shrink: 0; font-size: 13px; color: #646566; }
+    .mod-bar { flex: 1; margin: 0 10px; }
+    .mod-count { width: 48px; flex-shrink: 0; font-size: 13px; color: #323233; text-align: right; }
+
+    .kv-row { display: flex; justify-content: space-between; padding: 7px 0; font-size: 13px; border-bottom: 1px solid #f7f7f7; }
+    .kv-row:last-child { border-bottom: none; }
+    .kv-k { color: #969799; }
+    .kv-v { color: #323233; text-align: right; }
+    .kv-v.warn { color: #ee0a24; font-weight: 600; }
+    .kv-v.ok { color: #07c160; }
+
+    .trace-row { display: flex; padding: 8px 0; font-size: 12px; border-bottom: 1px solid #f7f7f7; }
+    .trace-row:last-child { border-bottom: none; }
+    .trace-time { width: 92px; flex-shrink: 0; color: #969799; }
+    .trace-text { flex: 1; color: #323233; }
+    .trace-by { color: #969799; margin-left: 8px; }
+
+    .submit-box { padding: 4px 12px 24px; }
+    .submit-tip { text-align: center; font-size: 11px; color: #c8c9cc; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- CDN（锁定版本，顺序固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    // 步骤1：先初始化布局（二级页；从历史/首页进入，返回上一页）
+    MobileLayout.initMobileLayout({
+      type: 'page',
+      title: '护理日报',
+      showBack: true
+    });
+    TrainingNormal.mount();
+
+    // 创建日报页面应用
+    MobileLayout.createVueApp({
+      template: `
+        <div>
+          <!-- 头部：日期 + 状态 -->
+          <div class="rp-head">
+            <div class="rp-date">{{ vm.dateLabel }}</div>
+            <div class="rp-sub">宝宝出生第{{ vm.babyDay }}天 · 上户第{{ vm.serviceDay }}天 · {{ vm.delivery }}</div>
+            <div class="rp-tags">
+              <van-tag :type="vm.submitted ? 'success' : 'warning'" size="medium">{{ vm.submitted ? '已提交' : '待提交' }}</van-tag>
+              <van-tag v-if="vm.submitted" :type="vm.confirmed ? 'primary' : 'warning'" plain size="medium">{{ vm.confirmed ? '宝妈已确认' : '待宝妈确认' }}</van-tag>
+              <van-tag v-if="vm.hasEvent" type="danger" plain size="medium">含异常事件</van-tag>
+            </div>
+          </div>
+
+          <!-- 任务完成汇总 -->
+          <div class="panel">
+            <div class="panel-title">任务完成 <span class="extra">事件联动项不计入</span></div>
+            <div v-for="m in vm.modules" :key="m.name" class="mod-row">
+              <span class="mod-name">{{ m.name }}</span>
+              <div class="mod-bar">
+                <van-progress :percentage="m.total ? Math.round(m.done / m.total * 100) : 0" stroke-width="8" :color="m.done >= m.total ? '#07c160' : '#ff976a'" :show-pivot="false" track-color="#f2f3f5" />
+              </div>
+              <span class="mod-count">{{ m.done }}/{{ m.total }}</span>
+            </div>
+          </div>
+
+          <!-- 体征记录 -->
+          <div class="panel">
+            <div class="panel-title">体征记录</div>
+            <div class="kv-row"><span class="kv-k">宝妈体温（上午/下午）</span><span class="kv-v">{{ vm.vitalText.mom }}</span></div>
+            <div class="kv-row"><span class="kv-k">宝宝体温（上午/下午）★</span><span class="kv-v" :class="{ warn: vm.babyTempWarn }">{{ vm.vitalText.baby }}</span></div>
+            <div class="kv-row"><span class="kv-k">月嫂体温（上午/下午）</span><span class="kv-v">{{ vm.vitalText.worker }}</span></div>
+            <div class="kv-row"><span class="kv-k">宝宝体重（最新）</span><span class="kv-v">{{ vm.weightText }}</span></div>
+          </div>
+
+          <!-- 喂养 / 大小便合计 -->
+          <div class="panel">
+            <div class="panel-title">喂养与大小便 <span class="extra">6:00–次日6:00</span></div>
+            <div class="kv-row"><span class="kv-k">喂奶</span><span class="kv-v">{{ vm.stats.feed }} 次（母乳 {{ vm.stats.milk }} · 奶粉 {{ vm.stats.formula }} 次 / {{ vm.stats.formulaMl }}ml · 拍嗝 {{ vm.stats.burp }} 次）</span></div>
+            <div class="kv-row"><span class="kv-k">喂水</span><span class="kv-v">{{ vm.stats.water }} 次 / {{ vm.stats.waterMl }}ml</span></div>
+            <div class="kv-row"><span class="kv-k">小便</span><span class="kv-v">{{ vm.stats.pee }} 次</span></div>
+            <div class="kv-row"><span class="kv-k">大便</span><span class="kv-v" :class="{ warn: vm.stats.poopWarn }">{{ vm.stats.poop }} 次{{ vm.stats.poopWarn ? '（含稀样，系统监测中）' : '' }}</span></div>
+          </div>
+
+          <!-- ★ 星标观察 -->
+          <div class="panel">
+            <div class="panel-title">★ 宝宝重点观察</div>
+            <div class="kv-row"><span class="kv-k">异常观察（13项）</span><span class="kv-v" :class="vm.obsText.warn ? 'warn' : 'ok'">{{ vm.obsText.text }}</span></div>
+            <div class="kv-row"><span class="kv-k">脐部护理</span><span class="kv-v">{{ vm.cordText }}</span></div>
+          </div>
+
+          <!-- 宝妈观察 -->
+          <div class="panel">
+            <div class="panel-title">宝妈观察</div>
+            <div class="kv-row"><span class="kv-k">乳房情况</span><span class="kv-v" :class="vm.breastText.warn ? 'warn' : ''">{{ vm.breastText.text }}</span></div>
+            <div class="kv-row"><span class="kv-k">恶露观察</span><span class="kv-v">{{ vm.lochiaText }}</span></div>
+          </div>
+
+          <!-- 产康服务（QUOTA 制不进任务清单；当日有执行才展示，随本日志提交，Q9 已决） -->
+          <div class="panel" v-if="vm.rehab && vm.rehab.length">
+            <div class="panel-title">产康服务 <span class="extra">随本日志提交，宝妈确认日志即确认执行</span></div>
+            <div v-for="(r, i) in vm.rehab" :key="i" class="kv-row">
+              <span class="kv-k">{{ r.name }}{{ r.part ? '（' + r.part + '）' : '' }}</span>
+              <span class="kv-v">执行于 {{ r.time }}</span>
+            </div>
+          </div>
+
+          <!-- 月子餐 -->
+          <div class="panel">
+            <div class="panel-title">月子餐</div>
+            <div class="kv-row"><span class="kv-k">六餐执行</span><span class="kv-v">{{ vm.mealText }}</span></div>
+          </div>
+
+          <!-- 留痕记录 -->
+          <div class="panel" v-if="vm.submitted">
+            <div class="panel-title">留痕记录</div>
+            <div v-for="(t, i) in vm.traces" :key="i" class="trace-row">
+              <span class="trace-time">{{ t.time }}</span>
+              <span class="trace-text">{{ t.text }}<span class="trace-by">{{ t.by }}</span></span>
+            </div>
+          </div>
+
+          <!-- 底部：预览模式可提交 -->
+          <div class="submit-box" v-if="!vm.submitted">
+            <van-button round block type="primary" color="#ff6b9a" @click="confirmSubmit">确认提交（推送宝妈确认）</van-button>
+            <div class="submit-tip">提交后不可修改，请核对无误后提交</div>
+          </div>
+          <div class="submit-box" v-else>
+            <div class="submit-tip">本日报已提交 · 提交后不可修改</div>
+          </div>
+        </div>
+      `,
+      setup() {
+        // ==================== 路由参数：today=实时组装；其余=历史 Mock ====================
+        const q = new URLSearchParams(location.search);
+        const dateParam = q.get('date') || 'today';
+        const isToday = dateParam === 'today';
+
+        // ---------------- 历史日报 Mock（原型：按 dateParam 派生宝宝日龄/上户日；8月9/10日两单带出当日故事） ----------------
+        const mdMatch = dateParam.match(/^8月(\d+)日$/);
+        const mdDay = mdMatch ? Number(mdMatch[1]) : 10;
+        const MOCK = {
+          dateLabel: dateParam + '（历史）', babyDay: mdDay - 2, serviceDay: mdDay - 6, delivery: '剖腹产',
+          submitted: true, confirmed: true, hasEvent: mdDay === 9,
+          modules: [
+            { name: '宝妈护理', done: 9, total: 9 }, { name: '宝宝护理', done: 11, total: 11 },
+            { name: '清洁整理', done: 8, total: 8 }, { name: '月子餐', done: 6, total: 6 }
+          ],
+          vitalText: { mom: '36.6 / 36.8 °C', baby: '36.5 / 36.7 °C', worker: '36.4 / 36.5 °C' },
+          babyTempWarn: false, weightText: '—',
+          stats: { feed: 7, milk: 5, formula: 2, formulaMl: 160, burp: 7, water: 1, waterMl: 30, pee: 6, poop: 2, poopWarn: false },
+          obsText: { text: '无异常', warn: false }, cordText: '未脱 · 消毒3次 · 无异常',
+          // 8月9日：乳房硬结涨痛（即事件单 EV-20260809-007，已闭环）
+          breastText: mdDay === 9 ? { text: '硬结、涨痛', warn: true } : { text: '无异常', warn: false },
+          lochiaText: '正常',
+          // 产康执行仅 8月10日有（P02 疼痛缓解·腰部 15:30）
+          rehab: mdDay === 10 ? [{ name: '疼痛缓解', part: '腰部', time: '15:30' }] : [],
+          mealText: '六餐全部完成',
+          traces: [
+            { time: '21:02', text: '提交日报', by: '刘桂芳' },
+            { time: '21:40', text: '宝妈确认', by: '张女士' }
+          ]
+        };
+
+        // ---------------- 今日：从 localStorage 实时组装 ----------------
+        const buildToday = () => {
+          const done = SharedData.loadStore('yuesao_tasks_done', SharedData.seeds.done);
+          const vitals = SharedData.loadStore('yuesao_vitals', SharedData.seeds.vitals);
+          const records = SharedData.loadStore('yuesao_records', SharedData.seeds.records);
+          let weightList = SharedData.loadStore('yuesao_weight', SharedData.seeds.weight);
+          // 结构闸门：旧里程碑制缓存（{day:{kg,date}} map）一律重置为新数组结构
+          if (!Array.isArray(weightList)) { weightList = []; }
+          const logStatus = SharedData.loadStore('yuesao_log_status', { submitted: false });
+          const obs = SharedData.loadStore('yuesao_abnormal_submit', null);
+          const momObs = SharedData.loadStore('yuesao_mom_obs', null);
+          const todayEvents = SharedData.loadStore('yuesao_events_today', []);
+          // 产康执行记录（yuesao-quota.html 录入；今日=08-11，随本日志提交客户确认）
+          const quota = SharedData.loadStore('yuesao_quota', SharedData.seeds.quota);
+          const rehab = quota
+            .filter(r => r.date === '08-11')
+            .map(r => ({ name: r.name, part: r.part || '', time: (r.time || '').split(' ')[1] || r.time }));
+
+          // 模块完成度：分母与首页规则引擎一致（张女士今日生成项：M 6 / B 10 / C 5 / F 6）
+          const totals = Object.fromEntries(SharedData.TASK_DEFS.map(g => [g.key === 'meal' ? 'F' : g.key === 'baby' ? 'B' : g.key === 'clean' ? 'C' : 'M', g.items.length]));
+          const doneCount = (p) => Object.keys(done).filter(id => id[0] === p && done[id]).length;
+          const modules = [
+            { name: '宝妈护理', done: doneCount('M'), total: totals.M },
+            { name: '宝宝护理', done: doneCount('B'), total: totals.B },
+            { name: '清洁整理', done: doneCount('C'), total: totals.C },
+            { name: '月子餐', done: doneCount('F'), total: totals.F }
+          ];
+
+          const fmtV = (v) => {
+            const f = (x) => x == null ? '—' : Number(x).toFixed(1);
+            return f(v.am) + ' / ' + f(v.pm) + ' °C';
+          };
+          const isAbn = (x) => x != null && (x >= 37.3 || x < 36.0);
+
+          const wLatest = weightList.length
+            ? [...weightList].sort((a, b) => b.day - a.day || b.time.localeCompare(a.time))[0]
+            : null;
+
+          const cnt = (k) => records.filter(r => r.kind === k).length;
+          const sum = (k) => records.filter(r => r.kind === k).reduce((s, r) => s + (r.ml || 0), 0);
+          const poopWarn = records.some(r => r.kind === 'poop' && r.texture && r.texture !== '软');
+
+          const traces = [];
+          if (logStatus.submitted) {
+            traces.push({ time: logStatus.time || '今天', text: '提交日报', by: '刘桂芳' });
+            traces.push({ time: '—', text: '等待宝妈确认', by: '' });
+          }
+
+          return {
+            dateLabel: SharedData.DEMO.dateLabel + '（今天）', babyDay: 9, serviceDay: 5, delivery: '剖腹产',
+            submitted: !!logStatus.submitted, confirmed: false, hasEvent: todayEvents.length > 0,
+            modules: modules,
+            vitalText: { mom: fmtV(vitals.mom), baby: fmtV(vitals.baby), worker: fmtV(vitals.worker) },
+            babyTempWarn: isAbn(vitals.baby.am) || isAbn(vitals.baby.pm),
+            weightText: wLatest ? '第' + wLatest.day + '天 ' + wLatest.kg.toFixed(2) + ' kg' : '暂无记录',
+            stats: { feed: cnt('milk') + cnt('formula'), milk: cnt('milk'), formula: cnt('formula'), formulaMl: sum('formula'), burp: records.filter(r => (r.kind === 'milk' || r.kind === 'formula') && r.burped).length, water: cnt('water'), waterMl: sum('water'), pee: cnt('pee'), poop: cnt('poop'), poopWarn: poopWarn },
+            obsText: obs ? (obs.obs.length ? { text: obs.obs.join('、'), warn: true } : { text: '无异常', warn: false }) : { text: '未提交', warn: false },
+            cordText: obs ? (obs.cord.status + ' · 消毒' + obs.cord.times + '次' + (obs.cord.extras.length ? ' · ' + obs.cord.extras.join('、') : ' · 无异常')) : '未提交',
+            breastText: momObs ? (momObs.breast.length ? { text: momObs.breast.join('、'), warn: true } : { text: '无异常', warn: false }) : { text: '未提交', warn: false },
+            lochiaText: momObs ? momObs.lochia : '未提交',
+            rehab: rehab,
+            mealText: doneCount('F') + '/6 餐完成',
+            traces: traces
+          };
+        };
+
+        const vm = ref(isToday ? buildToday() : MOCK);
+
+        // ==================== 确认提交 ====================
+        const nowHM = SharedData.nowHM;
+        const confirmSubmit = () => {
+          const check = TrainingNormal.validateBeforeSubmit();
+          if (!check.ok) {
+            const first = check.incomplete[0];
+            check.incomplete.forEach(s => TrainingNormal.markIssue(s.id));
+            vant.showConfirmDialog({
+              title: '日报缺项',
+              message: first.missing,
+              confirmButtonText: '去补充',
+              cancelButtonText: '留在日报',
+              teleport: '.phone-shell'
+            }).then(() => TrainingNormal.goToMissing(first.id)).catch(() => {});
+            return;
+          }
+          // 有产康执行时弹窗明示：确认日志即确认产康执行（与客户端确认文案同口径）
+          const rehab = vm.value.rehab || [];
+          vant.showConfirmDialog({
+            title: '提交今日日志',
+            message: '提交后将推送给宝妈确认；提交后不可修改。' +
+              (rehab.length
+                ? '含产康服务执行记录（' + rehab.map(r => r.name + (r.part ? '·' + r.part : '')).join('、') + '），宝妈确认日志即确认产康执行。'
+                : '') +
+              '确认提交吗？'
+          }).then(() => {
+            SharedData.saveStore('yuesao_log_status', { submitted: true, time: nowHM() });
+            vm.value = buildToday();
+            vant.showToast('已提交，待宝妈确认');
+          }).catch(() => {});
+        };
+
+        return { vm, confirmSubmit };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

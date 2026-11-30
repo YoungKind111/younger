@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>今日动态</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    /* ============ 页面级样式：流水时间轴 ============ */
+    /* 今日汇总渐变卡（与客户端今日动态同款） */
+    .sum-card { margin: 12px; padding: 16px 14px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #ff8a5c, #ff5f6d); }
+    .sum-title { font-size: 13px; opacity: .9; }
+    .sum-grid { display: flex; margin-top: 12px; }
+    .sum-item { flex: 1; text-align: center; }
+    .sum-num { font-size: 18px; font-weight: 700; }
+    .sum-label { font-size: 11px; opacity: .9; margin-top: 2px; }
+
+    /* 喂奶节奏卡：24h 分布轨（日报周期 6:00–次日6:00），tick 与时间轴喂奶 dot 同色 */
+    .rhythm-card { margin: 12px; background: #fff; border-radius: 8px; padding: 12px 14px; }
+    .rhythm-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; color: #323233; }
+    .rhythm-avg { font-size: 11px; color: #969799; font-weight: 400; }
+    .rhythm-sub { font-size: 11px; color: #969799; margin-top: 6px; }
+    .rhythm-track { position: relative; height: 6px; background: #f2f3f5; border-radius: 3px; margin-top: 10px; }
+    .rhythm-tick { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: #ff8c42; transform: translate(-50%, -50%); }
+    .rhythm-scale { display: flex; justify-content: space-between; font-size: 9px; color: #c8c9cc; margin-top: 4px; }
+
+    .timeline { padding: 4px 12px 24px; }
+    .tl-row { display: flex; align-items: stretch; padding: 6px 0; }
+    .tl-time { width: 46px; flex-shrink: 0; font-size: 13px; color: #646566; font-weight: 600; padding-top: 12px; text-align: right; }
+    .tl-track { width: 20px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; }
+    .tl-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 16px; flex-shrink: 0; }
+    .tl-dot.milk, .tl-dot.formula { background: #ff8c42; }
+    .tl-dot.water { background: #3d7be0; }
+    .tl-dot.pee { background: #07c160; }
+    .tl-dot.poop { background: #8e6fc8; }
+    .tl-line { width: 2px; flex: 1; background: #ebedf0; }
+    .tl-card { flex: 1; background: #fff; border-radius: 8px; padding: 10px 12px; margin: 4px 0; min-width: 0; }
+    .tl-title { font-size: 14px; font-weight: 600; color: #323233; }
+    .tl-detail { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .mini-chip { font-size: 11px; color: #646566; background: #f2f3f5; border-radius: 10px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 4px; }
+    .mini-chip .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .mini-chip.warn { background: #fff1f0; color: #ee0a24; }
+    .tl-swipe { background: transparent; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- CDN（锁定版本，顺序固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    // 步骤1：先初始化布局（"流水"已降级为日志页内入口，本页为二级页，返回日志首页）
+    MobileLayout.initMobileLayout({
+      type: 'page',
+      title: '今日动态',
+      showBack: true,
+      backUrl: 'yuesao-home.html',
+      rightText: '去记一笔',
+      rightUrl: 'yuesao-home.html'
+    });
+    TrainingNormal.mount();
+
+    // 步骤2：创建页面应用
+    MobileLayout.createVueApp({
+      template: `
+        <div>
+          <!-- 今日汇总（渐变卡，与客户端今日动态同款；体温属任务项不在流水，故 4 格） -->
+          <div class="sum-card">
+            <div class="sum-title">今日汇总 · 更新至 {{ latest ? latest.time : '--:--' }}</div>
+            <div class="sum-grid">
+              <div class="sum-item"><div class="sum-num">{{ feedCount }}</div><div class="sum-label">喂奶（次）</div></div>
+              <div class="sum-item"><div class="sum-num">{{ waterCount }}</div><div class="sum-label">喂水（次）</div></div>
+              <div class="sum-item"><div class="sum-num">{{ peeCount }}</div><div class="sum-label">小便（次）</div></div>
+              <div class="sum-item"><div class="sum-num">{{ poopCount }}</div><div class="sum-label">大便（次）</div></div>
+            </div>
+          </div>
+
+          <!-- 喂奶节奏（与客户端同卡同口径；明细 sub 行为月嫂端工作核对维度） -->
+          <div class="rhythm-card" v-if="feedTimeline.length">
+            <div class="rhythm-head">
+              <span>喂奶节奏</span>
+              <span class="rhythm-avg" v-if="avgInterval">平均间隔 {{ avgInterval }}</span>
+            </div>
+            <div class="rhythm-sub">母乳 {{ milkCount }} 次 · 奶粉 {{ formulaCount }} 次 / {{ formulaMl }}ml · 拍嗝 {{ burpCount }} 次</div>
+            <div class="rhythm-track">
+              <span v-for="f in feedTimeline" :key="f.id" class="rhythm-tick" :style="{ left: f.pos + '%' }"></span>
+            </div>
+            <div class="rhythm-scale"><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span><span>6:00</span></div>
+          </div>
+
+          <!-- 时间轴（最新在上，左滑可删除误记） -->
+          <div class="timeline">
+            <van-swipe-cell v-for="r in sortedRecords" :key="r.id" class="tl-swipe">
+              <div class="tl-row">
+                <div class="tl-time">{{ r.time }}</div>
+                <div class="tl-track">
+                  <div class="tl-dot" :class="r.kind"></div>
+                  <div class="tl-line"></div>
+                </div>
+                <div class="tl-card">
+                  <div class="tl-title">{{ KIND[r.kind].icon }} {{ KIND[r.kind].title }}</div>
+                  <div class="tl-detail">
+                    <span v-if="r.kind === 'milk'" class="mini-chip">亲喂 · 不计量</span>
+                    <span v-if="r.kind === 'formula'" class="mini-chip">{{ r.ml }} ml</span>
+                    <span v-if="r.kind === 'milk' || r.kind === 'formula'" class="mini-chip" :class="{ warn: r.burped === false }">{{ r.burped === false ? '未拍嗝' : '已拍嗝' }}</span>
+                    <span v-if="r.kind === 'formula'" class="mini-chip" :class="{ warn: r.bottleClean === false }">{{ r.bottleClean === false ? '奶具未消毒' : '奶具已消毒' }}</span>
+                    <span v-if="r.kind === 'water'" class="mini-chip">{{ r.ml }} ml</span>
+                    <span v-if="r.kind === 'pee'" class="mini-chip">量：{{ r.amount }}</span>
+                    <template v-if="r.kind === 'poop'">
+                      <span class="mini-chip"><i class="dot" :style="{ background: colorHex(r.color) }"></i>{{ r.color }}</span>
+                      <span class="mini-chip" :class="{ warn: r.texture !== '软' }">{{ r.texture }}</span>
+                      <span class="mini-chip">量：{{ r.amount }}</span>
+                    </template>
+                  </div>
+                </div>
+              </div>
+              <template #right>
+                <van-button square type="danger" text="删除" @click="removeRecord(r)" />
+              </template>
+            </van-swipe-cell>
+            <van-empty v-if="records.length === 0" description="今日暂无记录，去首页记一笔吧" />
+          </div>
+        </div>
+      `,
+      setup() {
+        // ==================== 流水数据（与"日志"页共享 localStorage） ====================
+        // 流水数据由 shared-data.js 按订单和日志日期提供。
+        const records = ref(SharedData.loadStore('yuesao_records', SharedData.seeds.records));
+
+        const KIND = {
+          milk:    { icon: '🍼', title: '母乳亲喂' },
+          formula: { icon: '🍼', title: '奶粉' },
+          water:   { icon: '💧', title: '喂水' },
+          pee:     { icon: '🚻', title: '小便' },
+          poop:    { icon: '💩', title: '大便' }
+        };
+        const COLOR_HEX = { '黑': '#4a3f35', '黄': '#f0c14b', '绿': '#6faa5c', '陶土': '#d8c9b8' };
+        const colorHex = (name) => COLOR_HEX[name] || '#c8c9cc';
+
+        // 时间倒序（最新在上）
+        const sortedRecords = computed(() =>
+          [...records.value].sort((a, b) => (a.time < b.time ? 1 : -1))
+        );
+        // 汇总卡"更新至"时间戳（最新一条流水时间）
+        const latest = computed(() => sortedRecords.value[0] || null);
+
+        // ==================== 合计统计（系统自动聚合，替代手填"合计( )次"） ====================
+        const countBy = (k) => records.value.filter(r => r.kind === k).length;
+        const sumMl = (k) => records.value.filter(r => r.kind === k).reduce((s, r) => s + (r.ml || 0), 0);
+        const milkCount = computed(() => countBy('milk'));
+        const formulaCount = computed(() => countBy('formula'));
+        const formulaMl = computed(() => sumMl('formula'));
+        const feedCount = computed(() => milkCount.value + formulaCount.value);
+        // 拍嗝计数（原 B04 下沉为喂养流水字段，此处聚合"每喂必拍"核对）
+        const burpCount = computed(() => records.value.filter(r => (r.kind === 'milk' || r.kind === 'formula') && r.burped).length);
+
+        // ==================== 喂奶节奏（母乳+奶粉通算，分布轨 + 平均间隔） ====================
+        // 轨道为日报周期 6:00–次日6:00：次日凌晨的时刻 +1440 落到周期末尾
+        const timeMin = (t) => { const p = t.split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+        const cycleMin = (t) => { const m = timeMin(t); return m < 360 ? m + 1440 : m; };
+        const feedSeq = computed(() =>
+          records.value.filter(r => r.kind === 'milk' || r.kind === 'formula')
+            .sort((a, b) => cycleMin(a.time) - cycleMin(b.time))
+        );
+        const feedTimeline = computed(() =>
+          feedSeq.value.map(r => ({ id: r.id, pos: ((cycleMin(r.time) - 360) / 1440 * 100).toFixed(1) }))
+        );
+        const fmtDur = (mins) => {
+          const h = Math.floor(mins / 60), m = Math.round(mins % 60);
+          if (h === 0) return m + 'm';
+          return m === 0 ? h + 'h' : h + 'h' + m + 'm';
+        };
+        const avgInterval = computed(() => {
+          const seq = feedSeq.value;
+          if (seq.length < 2) return null;
+          return fmtDur((cycleMin(seq[seq.length - 1].time) - cycleMin(seq[0].time)) / (seq.length - 1));
+        });
+        const waterCount = computed(() => countBy('water'));
+        const peeCount = computed(() => countBy('pee'));
+        const poopCount = computed(() => countBy('poop'));
+
+        // ==================== 左滑删除误记 ====================
+        const removeRecord = (r) => {
+          if (!SharedData.guardEditable()) return;
+          vant.showConfirmDialog({ title: '删除记录', message: '确定删除 ' + r.time + ' 的「' + KIND[r.kind].title + '」吗？' })
+            .then(() => {
+              records.value = records.value.filter(x => x.id !== r.id);
+              SharedData.saveStore('yuesao_records', records.value);
+              vant.showToast('已删除');
+            })
+            .catch(() => {});
+        };
+
+        return {
+          records, KIND, colorHex, sortedRecords, latest,
+          milkCount, formulaCount, formulaMl, feedCount, burpCount,
+          feedTimeline, avgInterval,
+          waterCount, peeCount, poopCount,
+          removeRecord
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

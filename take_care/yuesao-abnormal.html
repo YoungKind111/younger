@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>宝宝重点观察</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    /* ============ 页面级样式：星标观察上报 ============ */
+    .panel { background: #fff; margin: 12px; border-radius: 10px; padding: 14px; }
+    .panel-title { font-size: 15px; font-weight: 600; color: #323233; display: flex; align-items: center; gap: 4px; }
+    .panel-sub { font-size: 11px; color: #969799; font-weight: 400; margin-left: 4px; }
+    .panel-tip { font-size: 11px; color: #969799; margin-top: 10px; }
+    .star-head { background: #fff8e1; border: 1px solid #ffe1a8; color: #b26a00; font-size: 12px; margin: 12px 12px 0; border-radius: 8px; padding: 10px 12px; }
+
+    .vital-row { display: flex; align-items: center; margin-top: 12px; }
+    .vital-item { flex: 1; text-align: center; }
+    .vital-item + .vital-item { border-left: 1px solid #f2f2f2; }
+    .vital-label { font-size: 12px; color: #969799; }
+    .vital-val { font-size: 22px; font-weight: 700; color: #323233; margin-top: 4px; }
+    .vital-val.abnormal { color: #ee0a24; }
+    .vital-val.empty { color: #c8c9cc; font-size: 15px; }
+    .vital-status { flex: 1; text-align: center; }
+
+    .obs-actions { margin: 12px 0 10px; }
+    .chip-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .obs-chip { padding: 7px 12px; border-radius: 16px; background: #f2f3f5; font-size: 13px; color: #646566; display: inline-flex; align-items: center; gap: 4px; }
+    .obs-chip.on { background: #fff1f0; color: #ee0a24; font-weight: 600; box-shadow: inset 0 0 0 1px #ee0a24; }
+    .auto-dot { font-size: 10px; color: #3d7be0; }
+    .obs-extra { margin-top: 14px; border-top: 1px dashed #ebedf0; padding-top: 12px; }
+    .obs-extra .van-uploader { margin-bottom: 10px; }
+
+    .cord-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f7f7f7; }
+    .cord-row:last-of-type { border-bottom: none; }
+    .cord-label { font-size: 14px; color: #323233; }
+    .warn-bar { margin-top: 10px; padding: 8px 10px; background: #fff7e6; color: #b26a00; font-size: 12px; border-radius: 6px; }
+
+    .submit-box { padding: 4px 12px 24px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- CDN（锁定版本，顺序固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    // 步骤1：先初始化布局（二级页，无 TabBar，返回日志首页）
+    MobileLayout.initMobileLayout({
+      type: 'page',
+      title: '宝宝重点观察（★）',
+      showBack: true,
+      backUrl: 'yuesao-home.html'
+    });
+    TrainingNormal.mount();
+
+    // 步骤2：创建页面应用
+    MobileLayout.createVueApp({
+      template: `
+        <div>
+          <div class="star-head">
+            ★ 星标项为宝妈重点监督内容，观察结果对宝妈可见；有异常必须拍照留证。
+          </div>
+
+          <!-- ★ 宝宝体温（数据来自首页快捷录入，只读展示） -->
+          <div class="panel">
+            <div class="panel-title">★ 宝宝体温 <span class="panel-sub">每日2次 · 上午/下午</span></div>
+            <div class="vital-row">
+              <div class="vital-item">
+                <div class="vital-label">上午</div>
+                <div class="vital-val" :class="{ abnormal: isAbnormal(babyVitals.am), empty: babyVitals.am == null }">{{ fmtTemp(babyVitals.am) }}</div>
+              </div>
+              <div class="vital-item">
+                <div class="vital-label">下午</div>
+                <div class="vital-val" :class="{ abnormal: isAbnormal(babyVitals.pm), empty: babyVitals.pm == null }">{{ fmtTemp(babyVitals.pm) }}</div>
+              </div>
+              <div class="vital-status">
+                <van-tag v-if="babyTempAbnormal" type="danger" size="medium">体温异常</van-tag>
+                <van-tag v-else type="success" size="medium">正常</van-tag>
+              </div>
+            </div>
+            <div class="panel-tip">在首页「🌡️ 体温」快捷入口录入；超出 36.0–37.3°C 自动飘红并提示复测</div>
+          </div>
+
+          <!-- ★ 异常观察 13 项 -->
+          <div class="panel">
+            <div class="panel-title">★ 异常观察 <span class="panel-sub">无异常可直接提交</span></div>
+            <div class="obs-actions">
+              <van-button size="small" plain type="success" @click="clearObs" :disabled="obsSelected.length === 0">一键全部正常</van-button>
+            </div>
+            <div class="chip-grid">
+              <span v-for="o in obsOptions" :key="o" class="obs-chip" :class="{ on: obsSelected.includes(o) }" @click="toggleObs(o)">
+                {{ o }}<span v-if="o === '3天以上无便'" class="auto-dot">·可自动检测</span>
+              </span>
+            </div>
+            <div v-if="hasAnyAbnormal" class="obs-extra">
+              <van-uploader v-model="photos" :max-count="3" upload-text="拍照/上传" />
+              <van-button size="small" plain type="primary" style="margin:8px 0" @click="addTrainingPhoto">使用培训图片</van-button>
+              <div style="margin-bottom:8px;font-size:11px;color:#969799">请勿上传真实客户资料</div>
+              <van-field v-model="obsNote" type="textarea" rows="2" autosize
+                placeholder="请说明异常情况" />
+            </div>
+          </div>
+
+          <!-- ★ 脐部护理 -->
+          <div class="panel">
+            <div class="panel-title">★ 脐部护理 <span class="panel-sub">消毒每日 2~3 次</span></div>
+            <div class="cord-row">
+              <span class="cord-label">脐带状态</span>
+              <van-radio-group v-model="cordForm.status" direction="horizontal">
+                <van-radio name="未脱">未脱</van-radio>
+                <van-radio name="已脱">已脱</van-radio>
+              </van-radio-group>
+            </div>
+            <div class="cord-row">
+              <span class="cord-label">异常情况</span>
+              <van-checkbox-group v-model="cordForm.extras" direction="horizontal">
+                <van-checkbox name="渗液">渗液</van-checkbox>
+                <van-checkbox name="渗血">渗血</van-checkbox>
+                <van-checkbox name="红肿">红肿</van-checkbox>
+              </van-checkbox-group>
+            </div>
+            <div class="cord-row">
+              <span class="cord-label">今日消毒次数</span>
+              <van-stepper v-model="cordForm.times" min="0" max="6" />
+            </div>
+            <div v-if="cordForm.extras.length > 0" class="warn-bar">
+              ⚠️ 勾选任意异常情况将自动上报督导，请加强消毒频次并观察
+            </div>
+          </div>
+
+          <div class="submit-box">
+            <van-button round block type="primary" @click="submit">提交观察结果</van-button>
+          </div>
+        </div>
+      `,
+      setup() {
+        // ==================== 宝宝体温（读首页共享的体征数据） ====================
+        const vitals = SharedData.loadStore('yuesao_vitals', SharedData.seeds.vitals);
+        const babyVitals = ref(vitals.baby);
+        const isAbnormal = (v) => v != null && (v >= 37.3 || v < 36.0);
+        const babyTempAbnormal = computed(() => isAbnormal(babyVitals.value.am) || isAbnormal(babyVitals.value.pm));
+        const fmtTemp = (v) => v == null ? '未录入' : Number(v).toFixed(1) + '°C';
+
+        // ==================== 异常观察 13 项（字典见规则表） ====================
+        const obsOptions = ['黄疸', '出疹', '红臀', '呕吐', '腹泻', '屁便', '发热', '流涕', '咳嗽', '皮肤肿块', '鹅口疮', '眼部分泌物', '3天以上无便'];
+        const obsSelected = ref([]);
+        const photos = ref([]);
+        const addTrainingPhoto = () => {
+          if (photos.value.length >= 3) return;
+          const canvas = document.createElement('canvas');
+          canvas.width = 360;
+          canvas.height = 240;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff1f0';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.strokeStyle = '#ee0a24';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+          ctx.fillStyle = '#a83232';
+          ctx.textAlign = 'center';
+          ctx.font = '600 28px sans-serif';
+          ctx.fillText('培训专用图片', 180, 105);
+          ctx.font = '20px sans-serif';
+          ctx.fillText('非真实患者资料', 180, 150);
+          photos.value.push({ url: canvas.toDataURL('image/png'), isTraining: true });
+        };
+        const obsNote = ref('');
+        const toggleObs = (o) => {
+          const i = obsSelected.value.indexOf(o);
+          if (i > -1) obsSelected.value.splice(i, 1);
+          else obsSelected.value.push(o);
+        };
+        const clearObs = () => { obsSelected.value = []; };
+
+        // ==================== 脐部护理 ====================
+        const cordForm = ref({ status: '未脱', extras: [], times: 2 });
+        const hasAnyAbnormal = computed(() => obsSelected.value.length > 0 || cordForm.value.extras.length > 0);
+
+        // ==================== 提交（ALT-03：异常强制拍照 + 生成事件单） ====================
+        const nowHM = SharedData.nowHM;
+        const submit = () => {
+          if (!SharedData.guardEditable()) return;
+          if (hasAnyAbnormal.value && photos.value.length === 0) {
+            vant.showToast('请先补充现场照片，否则督导难以判断异常情况');
+            return;
+          }
+          // 联动首页任务清单：B02 / B03 标记完成
+          const done = SharedData.loadStore('yuesao_tasks_done', SharedData.seeds.done);
+          done.B02 = true;
+          done.B03 = true;
+          SharedData.saveStore('yuesao_tasks_done', done);
+          // 供日报预览页读取本次观察结果
+          SharedData.saveStore('yuesao_abnormal_submit', {
+            time: nowHM(),
+            obs: obsSelected.value.slice(),
+            photoCount: photos.value.length,
+            note: obsNote.value,
+            cord: { status: cordForm.value.status, extras: cordForm.value.extras.slice(), times: cordForm.value.times }
+          });
+          // 有异常 → 生成异常事件单（异常事件页可见）
+          if (hasAnyAbnormal.value) {
+            const evs = SharedData.loadStore('yuesao_events_today', []);
+            const titles = [];
+            if (obsSelected.value.length) titles.push('宝宝异常观察：' + obsSelected.value.join('、'));
+            if (cordForm.value.extras.length) titles.push('脐部异常：' + cordForm.value.extras.join('、'));
+            evs.unshift({
+              id: 'T' + nowHM().replace(':', '') + '_' + evs.length,
+              title: titles.join('；'),
+              source: cordForm.value.extras.length ? 'B02/B03 手动上报' : 'B02 手动上报',
+              time: '今天 ' + nowHM(),
+              status: '待处理',
+              desc: obsNote.value || '（未填写说明）'
+            });
+            SharedData.saveStore('yuesao_events_today', evs);
+          }
+
+          const retry = TrainingNormal.reviewObservation();
+          if (retry) {
+            vant.showConfirmDialog({ title: retry.title, message: retry.message, confirmButtonText: '撤销重填', cancelButtonText: '保留返回', teleport: '.phone-shell' })
+              .then(() => { TrainingNormal.resetObservation(); vant.showToast('请重新填写'); })
+              .catch(() => { location.href = 'yuesao-home.html'; });
+            return;
+          }
+          vant.showToast('提交成功，正在返回护理日志');
+          setTimeout(() => { location.href = 'yuesao-home.html'; }, 2100);
+        };
+
+        return {
+          babyVitals, isAbnormal, babyTempAbnormal, fmtTemp, hasAnyAbnormal,
+          obsOptions, obsSelected, photos, obsNote, addTrainingPhoto, toggleObs, clearObs,
+          cordForm, submit
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

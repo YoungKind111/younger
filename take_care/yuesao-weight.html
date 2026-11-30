@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>宝宝体重记录</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    /* ============ 页面级样式：体重随时登记 ============ */
+    .w-summary { background: linear-gradient(135deg, #5f9df7, #8e6fc8); margin: 12px; border-radius: 12px; padding: 16px; color: #fff; }
+    .w-row { display: flex; }
+    .w-item { flex: 1; text-align: center; }
+    .w-item + .w-item { border-left: 1px solid rgba(255,255,255,.3); }
+    .w-num { font-size: 20px; font-weight: 700; }
+    .w-label { font-size: 11px; opacity: .85; margin-top: 2px; }
+    .w-tip { font-size: 11px; opacity: .9; margin-top: 12px; }
+
+    .add-box { padding: 0 12px 12px; }
+
+    .ms-list { margin: 0 12px 12px; background: #fff; border-radius: 10px; overflow: hidden; }
+    .ms-row { display: flex; align-items: center; padding: 14px 12px; border-bottom: 1px solid #f5f5f5; }
+    .ms-row:last-child { border-bottom: none; }
+    .ms-day { width: 86px; flex-shrink: 0; font-size: 14px; font-weight: 600; color: #323233; }
+    .ms-info { flex: 1; min-width: 0; }
+    .ms-kg { font-size: 16px; font-weight: 700; color: #3d7be0; }
+    .ms-sub { font-size: 11px; color: #969799; margin-top: 2px; }
+    .ms-gain { font-size: 11px; color: #07c160; }
+    .ms-gain.down { color: #ee0a24; }
+
+    .form-row { padding: 12px 16px; }
+    .form-label { font-size: 14px; color: #323233; margin-bottom: 10px; }
+    .kg-display { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 6px 0; }
+    .kg-value { font-size: 34px; font-weight: 700; color: #323233; min-width: 130px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- CDN（锁定版本，顺序固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    // 步骤1：先初始化布局（二级页，返回日志首页）
+    MobileLayout.initMobileLayout({
+      type: 'page',
+      title: '宝宝体重记录',
+      showBack: true,
+      backUrl: 'yuesao-home.html'
+    });
+    TrainingNormal.mount();
+
+    // 步骤2：创建页面应用
+    MobileLayout.createVueApp({
+      template: `
+        <div>
+          <!-- 汇总卡 -->
+          <div class="w-summary">
+            <div class="w-row">
+              <div class="w-item"><div class="w-num">{{ birthKg.toFixed(2) }}</div><div class="w-label">出生体重(kg)</div></div>
+              <div class="w-item"><div class="w-num">{{ latestKg != null ? latestKg.toFixed(2) : '—' }}</div><div class="w-label">最新体重(kg)</div></div>
+              <div class="w-item"><div class="w-num">{{ totalGain != null ? (totalGain >= 0 ? '+' : '') + totalGain.toFixed(2) : '—' }}</div><div class="w-label">累计增长(kg)</div></div>
+            </div>
+            <div class="w-tip">参考：新生儿每日约增 15–30g（出生 7–10 天生理性减重后回升）</div>
+          </div>
+
+          <!-- 主操作：随时记一笔，不限固定天数 -->
+          <div class="add-box">
+            <van-button round block type="primary" icon="edit" @click="openAdd">记一笔体重</van-button>
+          </div>
+
+          <!-- 历史记录（按测量时间倒序；第N天由登记日期反推） -->
+          <div class="ms-list">
+            <div v-for="r in sortedRecords" :key="r.id" class="ms-row" @click="openEdit(r)">
+              <div class="ms-day">第{{ r.day }}天</div>
+              <div class="ms-info">
+                <div class="ms-kg">{{ r.kg.toFixed(2) }} kg
+                  <span v-if="r.gain != null" class="ms-gain" :class="{ down: r.gain < 0 }">（较上次 {{ r.gain >= 0 ? '+' : '' }}{{ r.gain.toFixed(2) }}）</span>
+                </div>
+                <div class="ms-sub">记录于 {{ r.date }} {{ r.time }}</div>
+              </div>
+              <van-button size="small" plain type="primary">修改</van-button>
+            </div>
+            <van-empty v-if="records.length === 0" description="暂无记录，点上方按钮记一笔" />
+          </div>
+
+          <van-notice-bar left-icon="info-o" wrapable :scrollable="false"
+            text="体重随时可记，不限固定天数；每次记录按登记日期自动标注宝宝天数。两次测量间隔满 7 天且折算周增长不足 100g 时，将通知督导跟进。" />
+
+          <!-- 录入 / 修改弹层 -->
+          <van-popup v-model:show="showEdit" position="bottom" round teleport=".phone-shell">
+            <div class="popup-title">{{ editing ? '修改体重 · 第' + editing.day + '天' : '录入体重 · 第' + todayDay + '天（今天）' }}</div>
+            <div class="form-row">
+              <div class="form-label">体重（kg）</div>
+              <div class="kg-display">
+                <van-stepper v-model="kgValue" step="0.05" :decimal-length="2" min="2" max="8" input-width="88px" />
+                <span class="kg-value">{{ kgValue.toFixed(2) }}</span>
+              </div>
+            </div>
+            <div class="popup-footer"><van-button round block type="primary" @click="saveKg">保存</van-button></div>
+          </van-popup>
+        </div>
+      `,
+      setup() {
+        // ==================== 演示上下文 ====================
+        // 宝宝 8-03 出生（出生当天=第1天），今日=8-11（第9天）；出生体重来自订单档案
+        const BIRTH_DATE = '08-03';
+        const TODAY = SharedData.DEMO.shortDate;
+        const birthKg = 3.20;
+
+        // 由登记日期反推宝宝天数（8-03→第1天，8-11→第9天，9-01→第30天）
+        const dayOfDate = (date) => {
+          const mm = Number(date.slice(0, 2)), dd = Number(date.slice(3));
+          return mm === 8 ? dd - 2 : 29 + dd;
+        };
+        const todayDay = dayOfDate(TODAY);
+
+        // ==================== 体重数据（localStorage 持久化） ====================
+        // 随时登记制：每条 = 一次实际测量，day 为登记时按日期反推的快照
+        // 初始数据由 shared-data.js 统一提供。
+        // 种子演示生理性减重（第2天 3.15）后回升（第7天 3.65）
+        let stored = SharedData.loadStore('yuesao_weight', SharedData.seeds.weight);
+        if (!Array.isArray(stored)) { stored = SharedData.clone(SharedData.seeds.weight); SharedData.saveStore('yuesao_weight', stored); }
+        const records = ref(stored);
+
+        // 正序链算「较上次」增量，再倒序展示
+        const withGain = computed(() => {
+          const asc = [...records.value].sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
+          return asc.map((r, i) => Object.assign({}, r, { gain: i > 0 ? r.kg - asc[i - 1].kg : null }));
+        });
+        const sortedRecords = computed(() =>
+          [...withGain.value].sort((a, b) => b.day - a.day || b.time.localeCompare(a.time))
+        );
+
+        // 汇总
+        const latestKg = computed(() => sortedRecords.value.length ? sortedRecords.value[0].kg : null);
+        const totalGain = computed(() => latestKg.value != null ? latestKg.value - birthKg : null);
+
+        // ==================== 录入 / 修改 ====================
+        const nowHM = SharedData.nowHM;
+        const showEdit = ref(false);
+        const editing = ref(null);   // null=新增；否则为被修改的记录
+        const kgValue = ref(3.60);
+        const defaultKg = () => Number(((latestKg.value != null ? latestKg.value : birthKg) + 0.15).toFixed(2));
+        const openAdd = () => { if (!SharedData.guardEditable()) return; editing.value = null; kgValue.value = defaultKg(); showEdit.value = true; };
+        const openEdit = (r) => { if (!SharedData.guardEditable()) return; editing.value = r; kgValue.value = r.kg; showEdit.value = true; };
+
+        const saveKg = () => {
+          if (!SharedData.guardEditable()) return;
+          const kg = Number(kgValue.value.toFixed(2));
+          if (editing.value) {
+            // 修改：只改数值，日期/天数快照不变（仍归属原测量日）
+            editing.value.kg = kg;
+            SharedData.saveStore('yuesao_weight', records.value);
+            showEdit.value = false;
+            vant.showToast('已修改为 ' + kg.toFixed(2) + ' kg');
+            return;
+          }
+          const rec = {
+            id: Math.max(0, ...records.value.map(r => r.id)) + 1,
+            kg: kg, date: TODAY, time: nowHM(), day: todayDay
+          };
+          records.value.unshift(rec);
+          SharedData.saveStore('yuesao_weight', records.value);
+          showEdit.value = false;
+
+          // ALT-09：与上一次有效测量间隔满 7 天起判定，周增 = 差值×7/间隔天数 < 100g → 实时生成异常事件单；
+          // 间隔不足 7 天（频繁测量）或首次测量无基线，不判定
+          const prev = withGain.value.filter(r => r.id !== rec.id && (r.day < rec.day || (r.day === rec.day && r.time < rec.time))).pop();
+          if (prev && rec.day - prev.day >= 7) {
+            const gainG = Math.round((kg - prev.kg) * 1000 * 7 / (rec.day - prev.day));
+            if (gainG < 100) {
+              const store = SharedData.loadStore('yuesao_events_today', []);
+              store.unshift({
+                // id 加列表长度后缀防同日多条同分钟碰撞（仅原型演示 id，无业务含义）
+                id: 'W' + nowHM().replace(':', '') + '_' + store.length,
+                title: '体重增长不足：周增 ' + (gainG >= 0 ? '+' : '') + gainG + 'g',
+                source: '系统自动建单',
+                time: '今天 ' + nowHM(),
+                status: '待处理',
+                desc: '宝宝本次 ' + kg.toFixed(2) + ' kg（第' + rec.day + '天），上次 ' + prev.kg.toFixed(2) + ' kg（第' + prev.day + '天），间隔 ' + (rec.day - prev.day) + ' 天折算周增长不足 100g，由督导跟进'
+              });
+              SharedData.saveStore('yuesao_events_today', store);
+              vant.showDialog({
+                title: '已记录 · 已生成异常事件单',
+                message: '宝宝体重折算周增长 ' + (gainG >= 0 ? '+' : '') + gainG + 'g，不足 100g：已生成异常事件单，公司督导会跟进处理。可在「工作 → 异常事件」查看进度。'
+              });
+              return;
+            }
+          }
+          vant.showToast('已记录体重 ' + kg.toFixed(2) + ' kg');
+        };
+
+        return {
+          birthKg, latestKg, totalGain, todayDay,
+          records, sortedRecords,
+          showEdit, editing, kgValue, openAdd, openEdit, saveKg
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

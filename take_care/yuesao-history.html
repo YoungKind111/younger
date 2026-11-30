@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>历史日志</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    /* ============ 页面级样式：历史日志 ============ */
+    .hs-summary { display: flex; background: #fff; margin: 12px; border-radius: 10px; padding: 14px 0; }
+    .hs-item { flex: 1; text-align: center; }
+    .hs-item + .hs-item { border-left: 1px solid #f2f2f2; }
+    .hs-num { font-size: 20px; font-weight: 700; color: #323233; }
+    .hs-num.warn { color: #ee0a24; }
+    .hs-label { font-size: 11px; color: #969799; margin-top: 2px; }
+
+    .day-card { background: #fff; margin: 0 12px 10px; border-radius: 10px; padding: 12px 14px; }
+    .day-top { display: flex; justify-content: space-between; align-items: center; }
+    .day-date { font-size: 15px; font-weight: 600; color: #323233; }
+    .day-sub { font-size: 12px; color: #969799; margin-top: 4px; }
+    .day-tags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .day-card.today { border: 1px solid #ff6b9a; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- CDN（锁定版本，顺序固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    const { ref } = Vue;
+
+    // 步骤1：先初始化布局（二级页，返回日志首页）
+    MobileLayout.initMobileLayout({
+      type: 'page',
+      title: '历史日志',
+      showBack: true,
+      backUrl: 'yuesao-home.html'
+    });
+    TrainingNormal.mount();
+
+    // 步骤2：创建页面应用
+    MobileLayout.createVueApp({
+      template: `
+        <div>
+          <!-- 本单汇总 -->
+          <div class="hs-summary">
+            <div class="hs-item"><div class="hs-num">{{ summary.submitted }}</div><div class="hs-label">已提交(天)</div></div>
+            <div class="hs-item"><div class="hs-num warn">{{ summary.missed }}</div><div class="hs-label">漏交(天)</div></div>
+            <div class="hs-item"><div class="hs-num">{{ summary.events }}</div><div class="hs-label">含异常(天)</div></div>
+          </div>
+
+          <!-- 今天（置顶，实时状态） -->
+          <div class="day-card today" @click="go('today')">
+            <div class="day-top">
+              <span class="day-date">8月11日 · 今天</span>
+              <van-tag :type="todaySubmitted ? 'success' : 'warning'">{{ todaySubmitted ? '已提交' : '填写中' }}</van-tag>
+            </div>
+            <div class="day-sub">宝宝第9天 · 上户第5天 · 点击{{ todaySubmitted ? '查看日报' : '继续填写' }}</div>
+          </div>
+
+          <!-- 历史日期（本单 8月7日 上户，此前无记录） -->
+          <div v-for="d in days" :key="d.date" class="day-card" @click="go(d.date)">
+            <div class="day-top">
+              <span class="day-date">{{ d.date }}</span>
+              <van-tag :type="d.statusType">{{ d.status }}</van-tag>
+            </div>
+            <div class="day-sub">{{ d.sub }}</div>
+            <div class="day-tags">
+              <van-tag v-if="d.confirmed" type="primary" plain>宝妈已确认</van-tag>
+              <van-tag v-if="d.event" type="danger" plain>⚠ 含异常事件</van-tag>
+              <van-tag v-if="d.weight" plain type="success">体重已录 {{ d.weight }}kg</van-tag>
+            </div>
+          </div>
+
+          <van-notice-bar left-icon="info-o" wrapable :scrollable="false"
+            text="日报按 6:00–次日6:00 归属；已提交日报不可修改，点任意一天可查看完整日报。" />
+        </div>
+      `,
+      setup() {
+        // ==================== 今日状态（实时） ====================
+        const logStatus = SharedData.loadStore('yuesao_log_status', { submitted: false });
+        const todaySubmitted = ref(!!logStatus.submitted);
+
+        // ==================== 历史列表 Mock ====================
+        // 演示订单：8月7日上户（上户第1天），此前无记录
+        // 评价隔离：客户评价（含月子餐打分）仅督导端汇总，本端不展示，故无评价字段
+        const days = ref([
+          { date: '8月10日', status: '已提交', statusType: 'success', sub: '宝宝第8天 · 上户第4天', confirmed: true, event: false, weight: null },
+          { date: '8月9日',  status: '已提交', statusType: 'success', sub: '宝宝第7天 · 上户第3天', confirmed: true, event: true,  weight: 3.65 },
+          { date: '8月8日',  status: '已提交', statusType: 'success', sub: '宝宝第6天 · 上户第2天', confirmed: true, event: false, weight: null },
+          { date: '8月7日',  status: '已提交', statusType: 'success', sub: '宝宝第5天 · 上户首日',   confirmed: true, event: false, weight: null }
+        ]);
+
+        const summary = ref({ submitted: 4, missed: 0, events: 1 });
+
+        // ==================== 跳转日报详情 ====================
+        const go = (date) => { location.href = 'yuesao-report.html?date=' + encodeURIComponent(date); };
+
+        return { summary, days, todaySubmitted, go };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

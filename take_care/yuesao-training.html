@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>护理日志操作培训</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    .training-page { padding:12px; }
+    .training-hero { padding:20px 18px; border-radius:12px; color:#fff; background:linear-gradient(135deg,#ed8b00,#ff6b9a); }
+    .training-hero h1 { font-size:21px; }
+    .training-tag { display:inline-block; margin-top:9px; font-size:11px; opacity:.9; }
+    .case-card, .result-card { margin-top:12px; padding:16px; border-radius:10px; background:#fff; }
+    .case-title { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:17px; font-weight:600; color:#323233; }
+    .case-flow { margin-top:12px; }
+    .flow-row { display:flex; gap:12px; padding:12px 0; border-bottom:1px solid #f2f3f5; font-size:13px; line-height:1.5; }
+    .flow-row:last-child { border-bottom:none; }
+    .flow-label { width:44px; flex-shrink:0; color:#ff6b9a; font-weight:600; }
+    .flow-text { color:#323233; }
+    .case-actions { margin-top:16px; display:grid; gap:10px; }
+    .result-status { text-align:center; padding:4px 0 14px; border-bottom:1px solid #f2f3f5; }
+    .result-title { font-size:22px; font-weight:700; color:#07c160; }
+    .result-title.pending { color:#ed8b00; }
+    .result-sub { margin-top:6px; color:#969799; font-size:12px; }
+    .case-section { margin-top:16px; font-size:14px; font-weight:600; color:#323233; }
+    .ability-item { display:flex; gap:9px; padding:11px 0; border-bottom:1px solid #f5f5f5; font-size:13px; line-height:1.5; }
+    .ability-item:last-child { border-bottom:none; }
+    .ability-state { flex-shrink:0; color:#07c160; }
+    .ability-item.pending .ability-state { color:#ed8b00; }
+    .ability-text { color:#323233; }
+    .independent-tip { margin-top:12px; padding:10px 12px; border-radius:8px; background:#fdeef3; color:#a84a68; font-size:12px; line-height:1.6; }
+    .result-footer { margin-top:12px; color:#969799; font-size:11px; text-align:center; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    MobileLayout.initMobileLayout({ type: 'page', title: '护理日志操作培训', showBack: false });
+
+    MobileLayout.createVueApp({
+      template: `
+        <div class="training-page">
+          <div class="training-hero"><h1>护理日志练习</h1><span class="training-tag">虚拟数据 · 可反复操作</span></div>
+
+          <div v-if="!showResult" class="case-card">
+            <div class="case-title">完整的一天<van-tag type="warning">6 个情境</van-tag></div>
+            <div class="case-flow">
+              <div class="flow-row"><span class="flow-label">开始</span><span class="flow-text">记录体温</span></div>
+              <div class="flow-row"><span class="flow-label">照护中</span><span class="flow-text">喂奶 · 大小便 · 异常 · 任务</span></div>
+              <div class="flow-row"><span class="flow-label">收尾</span><span class="flow-text">核对并提交日报</span></div>
+            </div>
+            <div class="case-actions">
+              <van-button round block type="warning" @click="startGuided">重新开始</van-button>
+            </div>
+          </div>
+
+          <div v-else class="result-card">
+            <div class="result-status">
+              <div class="result-title" :class="{ pending: !snapshot.passed }">{{ resultTitle }}</div>
+              <div class="result-sub">{{ snapshot.completed }}/{{ snapshot.total }} 个情境 · {{ snapshot.taskDoneCount }}/{{ snapshot.taskTotal }} 项任务</div>
+            </div>
+            <div class="case-section">能力回顾</div>
+            <div v-for="ability in abilities" :key="ability.text" class="ability-item" :class="{ pending: !ability.done || ability.retry }">
+              <span class="ability-state">{{ abilityState(ability) }}</span><span class="ability-text">{{ ability.text }}</span>
+            </div>
+            <div v-if="snapshot.mode === 'guided' && snapshot.passed" class="independent-tip">接下来不看提示，自己完成一次。</div>
+            <div class="case-actions">
+              <van-button v-if="snapshot.mode === 'guided' && snapshot.passed" round block type="warning" @click="startIndependent">开始独立练习</van-button>
+              <van-button v-if="snapshot.mode === 'guided' && !snapshot.passed" round block type="warning" @click="startGuided">重新开始</van-button>
+              <van-button v-if="snapshot.mode === 'independent'" round block type="warning" @click="startIndependent">重新开始</van-button>
+              <van-button v-if="snapshot.submitted" round block plain type="success" @click="viewReport">查看日报</van-button>
+              <van-button round block plain type="default" @click="backToCase">返回首页</van-button>
+            </div>
+            <div class="result-footer">仅用于护理日志操作培训</div>
+          </div>
+        </div>
+      `,
+      setup() {
+        const { ref } = Vue;
+        const q = new URLSearchParams(location.search);
+        const showResult = ref(q.has('result'));
+        const snapshot = ref(TrainingNormal.getSnapshot());
+        const resultTitle = snapshot.value.passed
+          ? (snapshot.value.mode === 'independent' ? '独立练习完成' : '引导练习完成')
+          : '练习尚未完成';
+        const stepDone = id => !!snapshot.value.steps.find(s => s.id === id && s.done);
+        const issues = snapshot.value.issues || {};
+        const abilities = [
+          { done:stepDone('feed') && stepDone('diaper'), retry:snapshot.value.mode === 'independent' && !!(issues.feed || issues.diaper), text:'会记录喂养与大小便' },
+          { done:stepDone('observation'), retry:snapshot.value.mode === 'independent' && !!issues.observation, text:'会上报异常并留证' },
+          { done:stepDone('tasks'), retry:snapshot.value.mode === 'independent' && !!issues.tasks, text:'理解记录自动汇总' },
+          { done:stepDone('submit'), retry:false, text:'提交前会先核对' }
+        ];
+        const abilityState = ability => ability.retry ? '建议再练' : (ability.done ? (snapshot.value.mode === 'independent' ? '能独立完成' : '已练习') : '待巩固');
+
+        const startGuided = () => { TrainingNormal.start(true, 'guided'); location.href = 'yuesao-home.html'; };
+        const startIndependent = () => { TrainingNormal.start(true, 'independent'); location.href = 'yuesao-home.html'; };
+        const viewReport = () => { location.href = 'yuesao-report.html?date=today'; };
+        const backToCase = () => { location.href = 'yuesao-training.html'; };
+
+        return { showResult, snapshot, resultTitle, abilities, abilityState, startGuided, startIndependent, viewReport, backToCase };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>产康服务</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    /* ============ 页面级样式：产康服务（P 项额度制，不进每日任务清单，规则表 §3.5） ============ */
+    .q-card { background: #fff; margin: 12px; border-radius: 12px; padding: 16px; }
+    .q-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+    .q-name { font-size: 16px; font-weight: 600; color: #323233; }
+    .q-desc { font-size: 12px; color: #969799; margin-top: 4px; }
+    .q-left { text-align: center; flex-shrink: 0; }
+    .q-left-num { font-size: 28px; font-weight: 700; color: #8e6fc8; line-height: 1; }
+    .q-left-num.zero { color: #c8c9cc; }
+    .q-left-label { font-size: 11px; color: #969799; margin-top: 4px; }
+    .q-meta { font-size: 12px; color: #969799; margin: 8px 0 12px; }
+
+    .sec-title { font-size: 13px; font-weight: 600; color: #969799; margin: 4px 16px 8px; }
+    .h-list { background: #fff; margin: 0 12px 24px; border-radius: 10px; overflow: hidden; }
+    .h-row { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid #f5f5f5; }
+    .h-row:last-child { border-bottom: none; }
+    .h-name { font-size: 14px; color: #323233; }
+    .h-part { font-size: 11px; color: #8e6fc8; background: #f3effa; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+    .h-time { font-size: 11px; color: #969799; margin-top: 3px; }
+
+    /* 执行弹层 */
+    .form-row { padding: 12px 16px; }
+    .form-label { font-size: 14px; color: #323233; margin-bottom: 10px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { padding: 6px 14px; border-radius: 16px; background: #f2f3f5; font-size: 13px; color: #646566; }
+    .chip.on { background: #f3effa; color: #8e6fc8; font-weight: 600; box-shadow: inset 0 0 0 1px #8e6fc8; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- CDN（锁定版本，顺序固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    // 步骤1：先初始化布局（二级页，从日志首页进入）
+    MobileLayout.initMobileLayout({
+      type: 'page',
+      title: '产康服务',
+      showBack: true,
+      backUrl: 'yuesao-home.html'
+    });
+    TrainingNormal.mount();
+
+    // 步骤2：创建页面应用
+    MobileLayout.createVueApp({
+      template: `
+        <div>
+          <!-- 规则说明：QUOTA 额度制，与每日任务清单互不干扰（规则表 §3.5）；Q9 已决：随当日日志提交客户确认 -->
+          <van-notice-bar left-icon="info-o" wrapable :scrollable="false"
+            text="产康项按套餐额度执行：不生成每日任务，执行一次扣减一次；执行记录随当日护理日志提交，宝妈确认日志即确认产康执行。本单 Y5 · 42天档。" />
+
+          <!-- 项目卡：剩余次数大字 + 已用进度 -->
+          <div v-for="q in items" :key="q.pid" class="q-card">
+            <div class="q-top">
+              <div>
+                <div class="q-name">{{ q.name }}</div>
+                <div class="q-desc">{{ q.desc }}</div>
+              </div>
+              <div class="q-left">
+                <div class="q-left-num" :class="{ zero: !q.left }">{{ q.left }}</div>
+                <div class="q-left-label">剩余次数</div>
+              </div>
+            </div>
+            <van-progress :percentage="q.pct" stroke-width="6" :color="q.left ? '#8e6fc8' : '#dcdee0'" track-color="#f2f3f5" :show-pivot="false" />
+            <div class="q-meta">总额 {{ q.total }} 次 · 已执行 {{ q.used }} 次<span v-if="q.lastTime"> · 最近 {{ q.lastTime }}</span></div>
+            <van-button round block size="small" :disabled="!q.left" color="#8e6fc8" @click="openExec(q)">
+              {{ q.left ? '执行一次' : '额度已用完' }}
+            </van-button>
+          </div>
+
+          <!-- 执行记录（时间倒序） -->
+          <div class="sec-title">执行记录</div>
+          <div class="h-list">
+            <van-empty v-if="!history.length" description="暂无执行记录" />
+            <div v-for="h in history" :key="h.id" class="h-row">
+              <div>
+                <div class="h-name">{{ h.name }}<span v-if="h.part" class="h-part">{{ h.part }}</span></div>
+                <div class="h-time">{{ h.time }}</div>
+              </div>
+              <van-tag :type="recState(h).type" plain>{{ recState(h).text }}</van-tag>
+            </div>
+          </div>
+
+          <!-- 执行弹层：P02 需三选一记录本次部位 -->
+          <van-popup v-model:show="showExec" position="bottom" round teleport=".phone-shell">
+            <div class="popup-title">执行 · {{ executing ? executing.name : '' }}</div>
+            <div v-if="executing && executing.parts" class="form-row">
+              <div class="form-label">本次部位（三选一）</div>
+              <div class="chip-row">
+                <span v-for="p in executing.parts" :key="p" class="chip" :class="{ on: execPart === p }" @click="execPart = p">{{ p }}</span>
+              </div>
+            </div>
+            <div class="popup-footer"><van-button round block color="#8e6fc8" @click="saveExec">确认执行 · 扣减 1 次</van-button></div>
+          </van-popup>
+        </div>
+      `,
+      setup() {
+        // ==================== 额度定义 ====================
+        // total 来自套餐合同（本单 Y5 · 42天档），正式版由订单接口下发、后台产康配置页维护
+        // P03 体质调理仅 S6/S7 套餐，本单不适用，不出现
+        const QUOTA_DEFS = [
+          { pid: 'P01', name: '产后祛头风', desc: '祛风散寒 · 头部护理', total: 2, parts: null },
+          { pid: 'P02', name: '疼痛缓解', desc: '手部 / 腿部 / 腰部，每次执行三选一', total: 3, parts: ['手部', '腿部', '腰部'] }
+        ];
+
+        // ==================== 执行历史（localStorage 持久化） ====================
+        // 订单级执行历史由 shared-data.js 统一提供。
+        // day/date 把记录挂到对应护理日志（Q9 已决：随当日日志提交，宝妈确认日志即确认执行）
+        // 时间倒序：今日 P01（08-11）在前，昨日 P02（08-10）在后
+        const TODAY = { date: SharedData.DEMO.shortDate, day: 5 };
+        const history = ref(SharedData.loadStore('yuesao_quota', SharedData.seeds.quota));
+        const saveHistory = () => SharedData.saveStore('yuesao_quota', history.value);
+
+        // 记录确认状态派生自对应日志：往日记录=宝妈已确认；今日记录随日报状态（提交后=待宝妈确认）
+        const logStatus = SharedData.loadStore('yuesao_log_status', { submitted: false });
+        const recState = (h) => {
+          if (h.date !== TODAY.date) return { text: '宝妈已确认', type: 'success' };
+          return logStatus.submitted
+            ? { text: '待宝妈确认', type: 'warning' }
+            : { text: '随今日日志提交', type: 'default' };
+        };
+
+        // 项目视图：剩余 / 已用 / 进度 / 最近执行（history 倒序，首条即最近）
+        const items = computed(() => QUOTA_DEFS.map(d => {
+          const used = history.value.filter(h => h.pid === d.pid);
+          const left = d.total - used.length;
+          return Object.assign({}, d, {
+            used: used.length,
+            left: left,
+            pct: Math.round(used.length / d.total * 100),
+            lastTime: used.length ? used[0].time : ''
+          });
+        }));
+
+        // ==================== 执行扣减 ====================
+        const showExec = ref(false);
+        const executing = ref(null);
+        const execPart = ref('');
+        const openExec = (q) => { if (!SharedData.guardEditable()) return; executing.value = q; execPart.value = ''; showExec.value = true; };
+        const nowHM = SharedData.nowHM;
+        const saveExec = () => {
+          if (!SharedData.guardEditable()) return;
+          const q = executing.value;
+          if (q.parts && !execPart.value) { vant.showToast('请选择本次部位'); return; }
+          history.value.unshift({
+            id: Math.max(0, ...history.value.map(h => h.id)) + 1,
+            pid: q.pid, name: q.name, part: q.parts ? execPart.value : null,
+            day: TODAY.day, date: TODAY.date,
+            time: TODAY.date + ' ' + nowHM()
+          });
+          saveHistory();
+          showExec.value = false;
+          vant.showToast('已执行，' + q.name + '剩余 ' + (q.left - 1) + ' 次，将随今日日志提交宝妈确认');
+        };
+
+        return {
+          items, history, recState,
+          showExec, executing, execPart, openExec, saveExec
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>月子餐</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    /* ============ 页面级样式：月子餐执行 ============ */
+    .meal-card { background: #fff; margin: 12px; border-radius: 10px; padding: 12px 14px; }
+    .meal-top { display: flex; align-items: center; justify-content: space-between; }
+    .meal-name { font-size: 15px; font-weight: 600; color: #323233; display: flex; align-items: center; gap: 8px; }
+    .meal-time { font-size: 11px; color: #969799; font-weight: 400; }
+    .meal-menu { font-size: 12px; color: #646566; margin-top: 6px; }
+    .meal-photo { margin-top: 10px; }
+    .meal-card.done { opacity: .75; }
+    .meal-clean { margin-top: 10px; font-size: 12px; color: #646566; display: flex; align-items: center; gap: 5px; }
+
+    .panel { background: #fff; margin: 12px; border-radius: 10px; padding: 14px; }
+    .panel-title { font-size: 15px; font-weight: 600; color: #323233; margin-bottom: 10px; }
+    .review-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .review-note { font-size: 12px; color: #646566; background: #f7f8fa; border-radius: 6px; padding: 8px 10px; }
+    .review-empty { font-size: 13px; color: #969799; text-align: center; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- CDN（锁定版本，顺序固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    const { ref } = Vue;
+
+    // 步骤1：先初始化布局（二级页，返回日志首页）
+    MobileLayout.initMobileLayout({
+      type: 'page',
+      title: '月子餐',
+      showBack: true,
+      backUrl: 'yuesao-home.html'
+    });
+    TrainingNormal.mount();
+
+    // 步骤2：创建页面应用
+    MobileLayout.createVueApp({
+      template: `
+        <div>
+          <!-- 六餐执行：菜单 + 拍照 + 完成勾选 -->
+          <div v-for="m in meals" :key="m.id" class="meal-card" :class="{ done: m.done }">
+            <div class="meal-top">
+              <div class="meal-name">
+                <van-icon :name="m.done ? 'checked' : 'circle'" :color="m.done ? '#07c160' : '#dcdee0'" size="20" @click="toggleMeal(m)" />
+                {{ m.name }} <span class="meal-time">{{ m.time }}</span>
+              </div>
+              <van-tag v-if="m.done" type="success" plain>已供餐</van-tag>
+            </div>
+            <div class="meal-menu">今日菜单：{{ m.menu }}</div>
+            <div class="meal-photo">
+              <!-- 原型说明：照片仅本地预览，不入库；正式版上传后带时间水印 -->
+              <van-uploader v-model="photos[m.id]" :max-count="2" upload-text="拍照" />
+            </div>
+            <!-- 联动字段（原 C06 厨具清洁下沉）：供餐后勾选 -->
+            <div v-if="m.done" class="meal-clean" @click="toggleClean(m)">
+              <van-icon :name="m.cleaned ? 'checked' : 'circle'" :color="m.cleaned ? '#07c160' : '#dcdee0'" size="16" />
+              餐后厨具已清洁
+            </div>
+          </div>
+
+          <!-- 说明：月子餐评价仅在公司督导端汇总，不向月嫂展示 -->
+          <van-notice-bar left-icon="info-o" wrapable :scrollable="false" style="margin:12px;border-radius:8px"
+            text="供餐照片将随日报提交留档；宝妈用餐反馈由公司回访收集，不在本端展示。" />
+        </div>
+      `,
+      setup() {
+        // ==================== 六餐（F01 三餐 + F02 三点，与首页月子餐勾选共享 done 状态） ====================
+        const doneMap = ref(SharedData.loadStore('yuesao_tasks_done', SharedData.seeds.done));
+        const persist = () => SharedData.saveStore('yuesao_tasks_done', doneMap.value);
+
+        const MEAL_DEFS = [
+          { id: 'F1', name: '早餐', time: '07:30', menu: '小米粥 + 蒸蛋羹 + 清炒时蔬' },
+          { id: 'F2', name: '早点', time: '09:30', menu: '红枣银耳汤' },
+          { id: 'F3', name: '午餐', time: '11:30', menu: '米饭 + 清蒸鲈鱼 + 麻油猪肝 + 时蔬' },
+          { id: 'F4', name: '午点', time: '15:00', menu: '木瓜牛奶炖雪蛤' },
+          { id: 'F5', name: '晚餐', time: '17:30', menu: '杂粮饭 + 山药鸡汤 + 西兰花' },
+          { id: 'F6', name: '晚点', time: '20:00', menu: '酒酿圆子' }
+        ];
+        // 餐后厨具清洁（原 C06 下沉为联动字段）：独立存储，不占任务完成位
+        const cleanedMap = ref(SharedData.loadStore('yuesao_meal_cleaned', {}));
+        const meals = ref(MEAL_DEFS.map(m => Object.assign({}, m, { done: !!doneMap.value[m.id], cleaned: !!cleanedMap.value[m.id] })));
+
+        // 每餐照片（仅原型本地预览）
+        const photos = ref({ F1: [], F2: [], F3: [], F4: [], F5: [], F6: [] });
+
+        const toggleMeal = (m) => {
+          if (!SharedData.guardEditable()) return;
+          m.done = !m.done;
+          doneMap.value[m.id] = m.done;
+          persist();
+          if (!m.done && m.cleaned) toggleClean(m); // 取消供餐时一并清掉清洁勾选
+          if (m.done) vant.showToast(m.name + '已供餐');
+        };
+        const toggleClean = (m) => {
+          if (!SharedData.guardEditable()) return;
+          m.cleaned = !m.cleaned;
+          cleanedMap.value[m.id] = m.cleaned;
+          SharedData.saveStore('yuesao_meal_cleaned', cleanedMap.value);
+        };
+
+        return { meals, photos, toggleMeal, toggleClean };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

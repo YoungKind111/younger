@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>每日护理日志</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/index.css">
+  <link rel="stylesheet" href="shared-mobile.css">
+  <style>
+    /* ============ 页面级样式：月嫂端·每日护理日志 ============ */
+    .ctx-card { background: linear-gradient(135deg, #ff8a5c, #ff6b9a); margin: 12px; border-radius: 12px; padding: 16px; color: #fff; }
+    .ctx-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .ctx-name { font-size: 18px; font-weight: 600; }
+    .ctx-sub { font-size: 12px; opacity: .9; margin-top: 4px; }
+    .ctx-progress-text { font-size: 11px; margin-top: 6px; opacity: .95; }
+
+    .skip-list { margin: 0 12px 12px; background: #fff; border-radius: 8px; padding: 4px 12px 10px; font-size: 12px; }
+    .skip-head { padding: 8px 0 2px; color: #969799; font-weight: 600; }
+    .skip-note { font-size: 11px; color: #c8c9cc; font-weight: 400; margin-left: 6px; }
+    .skip-group { font-size: 11px; font-weight: 600; color: #969799; padding-top: 8px; }
+    .gen-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; color: #969799; }
+    .gen-reason { font-size: 11px; text-align: right; }
+
+    .quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 12px; }
+    .quick-btn { border-radius: 10px; padding: 14px 0; text-align: center; color: #fff; font-size: 13px; font-weight: 600; }
+    .quick-btn .quick-icon { font-size: 26px; margin-bottom: 6px; }
+    .quick-btn.feed { background: linear-gradient(135deg, #ffb347, #ff8c42); }
+    .quick-btn.diaper { background: linear-gradient(135deg, #a18cd1, #8e6fc8); }
+    .quick-btn.temp { background: linear-gradient(135deg, #5f9df7, #3d7be0); }
+    .flow-entry { margin: 10px 12px 0; border-radius: 8px; }
+    .flow-entry + .flow-entry { margin-top: 8px; }
+
+    .task-list { background: #fff; margin: 0 12px 12px; border-radius: 0 0 8px 8px; overflow: hidden; }
+    .task-row { display: flex; align-items: center; padding: 12px; border-bottom: 1px solid #f5f5f5; }
+    .task-row:last-child { border-bottom: none; }
+    .task-main { flex: 1; margin-left: 10px; min-width: 0; }
+    .task-name { font-size: 14px; color: #323233; display: flex; align-items: center; gap: 4px; }
+    .task-row.done .task-name { color: #c8c9cc; text-decoration: line-through; }
+    .task-freq { font-size: 11px; color: #969799; margin-top: 3px; }
+    .task-note { color: #ff976a; }
+    .meal-note { padding: 12px; font-size: 12px; color: #969799; background: #fffbe8; display: flex; justify-content: space-between; align-items: center; }
+
+    .submit-box { padding: 4px 12px 24px; }
+    .submit-tip { text-align: center; font-size: 11px; color: #c8c9cc; margin-top: 8px; }
+
+    /* 无服务中订单 · 空态 */
+    .noorder-hero { text-align: center; padding: 48px 24px 20px; }
+    .noorder-icon { font-size: 52px; }
+    .noorder-title { font-size: 16px; font-weight: 600; color: #323233; margin-top: 12px; }
+    .noorder-sub { font-size: 12px; color: #969799; margin-top: 6px; line-height: 1.7; }
+    .next-card { background: #fff; margin: 12px; border-radius: 12px; padding: 16px; }
+    .next-top { display: flex; justify-content: space-between; align-items: center; }
+    .next-name { font-size: 15px; font-weight: 700; color: #323233; }
+    .next-sub { font-size: 12px; color: #646566; margin-top: 6px; }
+    .next-count { font-size: 13px; color: #646566; margin: 12px 0; }
+    .next-count b { font-size: 22px; color: #ff6b9a; }
+
+    /* 弹层内表单 */
+    .form-row { padding: 12px 16px; }
+    .form-label { font-size: 14px; color: #323233; margin-bottom: 10px; }
+    .form-tip { font-size: 11px; color: #969799; padding: 0 16px 4px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { padding: 6px 14px; border-radius: 16px; background: #f2f3f5; font-size: 13px; color: #646566; display: inline-flex; align-items: center; gap: 5px; }
+    .chip.on { background: #e8f7ee; color: #07c160; font-weight: 600; box-shadow: inset 0 0 0 1px #07c160; }
+    .chip .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .temp-display { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 6px 0; }
+    .temp-value { font-size: 34px; font-weight: 700; color: #323233; min-width: 110px; text-align: center; }
+    .temp-value.abnormal { color: #ee0a24; }
+    .warn-bar { margin: 4px 16px 0; padding: 8px 10px; background: #fff1f0; color: #ee0a24; font-size: 12px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- CDN（锁定版本，顺序固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4.9.1/lib/vant.min.js"></script>
+  <script src="shared-tabbar.js"></script>
+  <script src="shared-store.js"></script>
+  <script src="shared-data.js"></script>
+  <script src="training-normal.js"></script>
+
+  <script>
+    const { ref, computed } = Vue;
+
+    // 步骤1：先初始化布局（Tab 主页，激活"日志"，有订单时右上角进历史记录；无单空态不展示）
+    MobileLayout.initMobileLayout(Object.assign({
+      type: 'tab',
+      activeTab: 'log',
+      title: '每日护理日志'
+    }, new URLSearchParams(location.search).has('noorder') ? {} : {
+      rightText: '历史',
+      rightUrl: 'yuesao-history.html'
+    }));
+    TrainingNormal.mount();
+
+    // 创建日志页面应用
+    MobileLayout.createVueApp({
+      template: `
+        <div>
+          <!-- ==================== 有服务中订单：正常日志首页 ==================== -->
+          <template v-if="hasOrder">
+          <!-- 服务范围提示：小月子/代孕家庭单，待办按后台「服务范围配置」裁剪 -->
+          <van-notice-bar v-if="scope !== 'both'" left-icon="info-o" wrapable :scrollable="false"
+            :text="scope === 'mom' ? '本单为小月子单（只照顾宝妈）：宝宝相关待办与快捷录入不生成。' : '本单为代孕家庭单（只照顾宝宝）：宝妈护理与月子餐待办不生成。'" />
+
+          <!-- 服务上下文卡：信息全部来自订单/合同，无需月嫂手填 -->
+          <div class="ctx-card">
+            <div class="ctx-top">
+              <div>
+                <div class="ctx-name">{{ ctx.customer }}</div>
+                <div class="ctx-sub">{{ ctx.pkg }} · 今天 {{ ctx.date }}</div>
+                <div class="ctx-sub">{{ ctx.line }}</div>
+              </div>
+              <van-tag :type="logStatus.submitted ? 'success' : 'warning'" size="medium">
+                {{ logStatus.submitted ? '已提交' : '填写中' }}
+              </van-tag>
+            </div>
+            <van-progress style="margin-top:12px" :percentage="progressPct" stroke-width="6" color="#fff" track-color="rgba(255,255,255,.35)" :show-pivot="false" />
+            <div class="ctx-progress-text">今日任务 {{ doneCount }}/{{ totalCount }}</div>
+          </div>
+
+          <!-- 快捷录入三动线 -->
+          <div class="quick-grid">
+            <div class="quick-btn feed" v-if="scope !== 'mom'" @click="openFeed()"><div class="quick-icon">🍼</div><div>喂奶 / 喂水</div></div>
+            <div class="quick-btn diaper" v-if="scope !== 'mom'" @click="openDiaper"><div class="quick-icon">💩</div><div>大小便</div></div>
+            <div class="quick-btn temp" @click="openTemp(scope === 'mom' ? 'mom' : 'baby')"><div class="quick-icon">🌡️</div><div>体温</div></div>
+          </div>
+          <!-- 流水入口（原"流水"Tab 降级为日志页内入口，Tab 位让给"我的"） -->
+          <van-cell class="flow-entry" is-link @click="location.href='yuesao-timeline.html'">
+            <template #title>
+              <van-icon name="clock-o" /> 今日动态
+            </template>
+            <template #value>共 {{ records.length }} 条</template>
+          </van-cell>
+
+          <!-- 体重记录入口（B13 随时登记制，不进任务清单）；只照顾宝妈单无宝宝项，不展示 -->
+          <van-cell class="flow-entry" is-link v-if="scope !== 'mom'" @click="location.href='yuesao-weight.html'">
+            <template #title>
+              <van-icon name="balance-o" /> 体重记录
+            </template>
+            <template #value>{{ weightLatestText }}</template>
+          </van-cell>
+
+          <!-- 产康服务额度入口（P 项 QUOTA 制不进每日清单，见规则表 §3.5；与产康页共享 yuesao_quota）；产康服务宝妈，只照顾宝宝单不展示 -->
+          <van-cell class="flow-entry" is-link v-if="scope !== 'baby'" @click="location.href='yuesao-quota.html'">
+            <template #title>
+              <van-icon name="flower-o" /> 产康服务
+            </template>
+            <template #value>共剩 {{ quotaTotalLeft }} 次<template v-if="quotaTodayCount"> · 今日已执行 {{ quotaTodayCount }}</template></template>
+          </van-cell>
+
+          <!-- 任务清单：四个模块分组；sticky 让分组进度滚出屏后仍可见（滚动容器是 .mobile-content，offset-top=0） -->
+          <van-tabs v-model:active="activeTab" color="#ff6b9a" style="margin-top:12px" sticky offset-top="0">
+            <van-tab v-for="g in groups" :key="g.key" :title="g.short + ' ' + groupDone(g) + '/' + g.items.length"></van-tab>
+          </van-tabs>
+          <div class="task-list">
+            <div v-for="it in currentItems" :key="it.id" class="task-row" :class="{ done: it.done }" @click="onTaskClick(it)">
+              <van-icon :name="it.done ? 'checked' : 'circle'"
+                :color="it.done ? '#07c160' : '#dcdee0'" size="22" />
+              <div class="task-main">
+                <div class="task-name">
+                  <van-icon v-if="it.star" name="star" color="#ff976a" size="14" />
+                  <span>{{ it.name }}</span>
+                </div>
+                <div class="task-freq">{{ it.freq }}<span v-if="it.note" class="task-note"> · {{ it.note }}</span></div>
+              </div>
+              <van-icon v-if="it.link" name="arrow" color="#c8c9cc" />
+            </div>
+            <div v-if="groups[activeTab].key === 'meal'" class="meal-note">
+              <span>三餐必做、三点按需，逐餐拍照留痕，随日报提交</span>
+              <van-button size="small" plain type="primary" @click="location.href='yuesao-meal.html'">菜单 / 拍照 →</van-button>
+            </div>
+          </div>
+
+          <!-- 提交日报：先预览，再提交 -->
+          <div class="submit-box">
+            <van-button v-if="!logStatus.submitted" round block type="primary" color="#ff6b9a" @click="goReport">预览并提交今日日志</van-button>
+            <van-button v-else round block plain type="success" @click="goReport">查看今日日报（已提交）</van-button>
+            <div class="submit-tip">日志周期 6:00–次日6:00 · 提交后推送给宝妈确认 · 提交后不可修改</div>
+          </div>
+
+          <!-- 今日不用做：平铺展示、按原因分组；沉底于提交区之后，不打断「勾选 → 提交」主行动线 -->
+          <div class="skip-list" v-if="hiddenCount">
+            <div class="skip-head">今日不用做（{{ hiddenCount }} 项）<span class="skip-note">按天龄与订单豁免自动生成</span></div>
+            <template v-for="g in hiddenGroups" :key="g.label">
+              <div class="skip-group">{{ g.label }}</div>
+              <div v-for="h in g.items" :key="h.name" class="gen-row">
+                <span>{{ h.name }}</span>
+                <span class="gen-reason">{{ h.reason }}</span>
+              </div>
+            </template>
+          </div>
+          </template>
+
+          <!-- ==================== 无服务中订单：空态 ==================== -->
+          <template v-else>
+            <div class="noorder-hero">
+              <div class="noorder-icon">🌙</div>
+              <div class="noorder-title">当前暂无服务中的订单</div>
+              <div class="noorder-sub">无需填写护理日志<br>上户当天开始，系统将按订单自动生成每日护理任务</div>
+            </div>
+          </template>
+
+          <!-- 弹层1：喂奶/喂水 快速录入 -->
+          <van-popup v-model:show="showFeed" position="bottom" round teleport=".phone-shell">
+            <div class="popup-title">记一笔 · 喂奶 / 喂水</div>
+            <div class="form-row">
+              <div class="form-label">时间（默认当前，点按可改）</div>
+              <div class="chip-row"><span class="chip on" @click="openTimePicker('feed', feedForm.time)"><van-icon name="clock-o" /> {{ feedForm.time }} <van-icon name="edit" /></span></div>
+            </div>
+            <div class="form-row">
+              <div class="form-label">类型</div>
+              <div class="chip-row">
+                <span v-for="t in feedTypes" :key="t.value" class="chip" :class="{ on: feedForm.type === t.value }" @click="feedForm.type = t.value">{{ t.label }}</span>
+              </div>
+            </div>
+            <div class="form-row" v-if="feedForm.type !== 'milk'">
+              <div class="form-label">{{ feedForm.type === 'water' ? '水量' : '奶量' }}（ml）</div>
+              <van-stepper v-model="feedForm.ml" step="10" min="0" max="300" input-width="60px" />
+            </div>
+            <div class="form-row" v-if="feedForm.type !== 'water'">
+              <div class="form-label">拍嗝</div>
+              <div class="chip-row">
+                <span class="chip" :class="{ on: feedForm.burped }" @click="feedForm.burped = !feedForm.burped">已拍嗝</span>
+              </div>
+            </div>
+            <div class="form-row" v-if="feedForm.type === 'formula'">
+              <div class="form-label">奶具</div>
+              <div class="chip-row">
+                <span class="chip" :class="{ on: feedForm.bottleClean }" @click="feedForm.bottleClean = !feedForm.bottleClean">用后已清洗消毒</span>
+              </div>
+            </div>
+            <div class="form-tip" v-if="feedForm.type === 'milk'">亲喂不计量</div>
+            <div class="popup-footer"><van-button round block type="primary" @click="saveFeed">保存</van-button></div>
+          </van-popup>
+
+          <!-- 弹层2：大小便 快速录入 -->
+          <van-popup v-model:show="showDiaper" position="bottom" round teleport=".phone-shell">
+            <div class="popup-title">记一笔 · 大小便</div>
+            <div class="form-row">
+              <div class="form-label">时间（默认当前，点按可改）</div>
+              <div class="chip-row"><span class="chip on" @click="openTimePicker('diaper', diaperForm.time)"><van-icon name="clock-o" /> {{ diaperForm.time }} <van-icon name="edit" /></span></div>
+            </div>
+            <div class="form-row">
+              <div class="form-label">类型</div>
+              <div class="chip-row">
+                <span class="chip" :class="{ on: diaperForm.kind === 'pee' }" @click="diaperForm.kind = 'pee'">小便</span>
+                <span class="chip" :class="{ on: diaperForm.kind === 'poop' }" @click="diaperForm.kind = 'poop'">大便</span>
+              </div>
+            </div>
+            <template v-if="diaperForm.kind === 'poop'">
+              <div class="form-row">
+                <div class="form-label">颜色</div>
+                <div class="chip-row">
+                  <span v-for="c in poopColors" :key="c.name" class="chip" :class="{ on: diaperForm.color === c.name }" @click="diaperForm.color = c.name">
+                    <i class="dot" :style="{ background: c.hex }"></i>{{ c.name }}
+                  </span>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-label">性状</div>
+                <div class="chip-row">
+                  <span v-for="t in poopTextures" :key="t" class="chip" :class="{ on: diaperForm.texture === t }" @click="diaperForm.texture = t">{{ t }}</span>
+                </div>
+              </div>
+            </template>
+            <div class="form-row">
+              <div class="form-label">量</div>
+              <div class="chip-row">
+                <span v-for="a in amounts" :key="a" class="chip" :class="{ on: diaperForm.amount === a }" @click="diaperForm.amount = a">{{ a }}</span>
+              </div>
+            </div>
+            <div class="popup-footer"><van-button round block type="primary" @click="saveDiaper">保存</van-button></div>
+          </van-popup>
+
+          <!-- 弹层3：体温 快速录入 -->
+          <van-popup v-model:show="showTemp" position="bottom" round teleport=".phone-shell">
+            <div class="popup-title">记一笔 · 体温</div>
+            <div class="form-row">
+              <div class="form-label">测量对象</div>
+              <div class="chip-row">
+                <span v-for="t in tempTargets" :key="t.value" class="chip" :class="{ on: tempForm.target === t.value }" @click="tempForm.target = t.value">{{ t.label }}</span>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-label">时段</div>
+              <div class="chip-row">
+                <span class="chip" :class="{ on: tempForm.period === 'am' }" @click="tempForm.period = 'am'">上午</span>
+                <span class="chip" :class="{ on: tempForm.period === 'pm' }" @click="tempForm.period = 'pm'">下午</span>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="temp-display">
+                <van-stepper v-model="tempForm.value" step="0.1" :decimal-length="1" min="35" max="42" input-width="72px" />
+                <span class="temp-value" :class="{ abnormal: tempAbnormal }">{{ tempForm.value.toFixed(1) }}°C</span>
+              </div>
+            </div>
+            <div v-if="tempAbnormal" class="warn-bar">⚠️ 体温超出正常范围（36.0–37.3°C），保存后将提示复测并上报督导</div>
+            <div class="popup-footer"><van-button round block type="primary" @click="saveTemp">保存</van-button></div>
+          </van-popup>
+
+          <!-- 弹层4：喂补记录（B14） -->
+          <van-popup v-model:show="showSupp" position="bottom" round teleport=".phone-shell">
+            <div class="popup-title">喂补记录</div>
+            <div class="form-row">
+              <div class="form-label">今日喂补（D3 400IU/天，遵医嘱）</div>
+              <div class="chip-row">
+                <span class="chip" :class="{ on: suppForm.AD }" @click="suppForm.AD = !suppForm.AD">维生素 AD</span>
+                <span class="chip" :class="{ on: suppForm.D3 }" @click="suppForm.D3 = !suppForm.D3">维生素 D3</span>
+              </div>
+            </div>
+            <div class="popup-footer"><van-button round block type="primary" @click="saveSupp">保存</van-button></div>
+          </van-popup>
+
+          <!-- 时间选择（喂奶/喂水、大小便共用；二级弹层，vant 自动管理叠层顺序） -->
+          <van-popup v-model:show="showTimePicker" position="bottom" round teleport=".phone-shell">
+            <van-time-picker v-model="timeValue" title="选择时间" @confirm="onTimeConfirm" @cancel="showTimePicker = false" />
+          </van-popup>
+        </div>
+      `,
+      setup() {
+        // ==================== 是否有服务中订单 ====================
+        // 原型：URL 带 ?noorder=1 演示无单空态；正式版由订单接口返回，无单时本页只读空态
+        const urlParams = new URLSearchParams(location.search);
+        const hasOrder = !urlParams.has('noorder');
+
+        // ==================== 订单服务范围（后台 order-list「服务范围配置」下发） ====================
+        // both 全量（默认）/ mom 只照顾宝妈（小月子）/ baby 只照顾宝宝（代孕·同性家庭）；原型用 ?scope= 演示
+        const scopeParam = urlParams.get('scope');
+        const scope = (scopeParam === 'mom' || scopeParam === 'baby') ? scopeParam : 'both';
+
+        // ==================== 演示上下文 ====================
+        // 真实项目来自订单/合同接口：分娩方式、天龄等决定任务清单如何生成
+        const CTX = {
+          both: { customer: '张女士', pkg: 'Y5母婴省心呵护', line: '宝宝第9天 · 上户第5天 · 剖腹产', date: SharedData.DEMO.dateLabel },
+          mom:  { customer: '秦女士', pkg: 'Y3月子基础服务', line: '上户第3天 · 小月子（只照顾宝妈）', date: SharedData.DEMO.dateLabel },
+          baby: { customer: '钱女士', pkg: 'Y4月子好帮手', line: '宝宝第9天 · 上户第5天 · 只照顾宝宝（代孕家庭）', date: SharedData.DEMO.dateLabel }
+        };
+        const ctx = CTX[scope];
+
+        // ==================== 任务清单（规则引擎生成结果） ====================
+        // 生成逻辑见《每日任务动态生成规则表》：本例 = 剖腹产第5天 · 宝宝第9天
+        // kind: normal=勾选 | link=跳子页 | action=打开对应弹层
+        const TASK_DEFS = SharedData.TASK_DEFS;
+
+        // 完成状态持久化（跨页面/刷新保留；种子模拟"已完成一部分"）
+        const doneMap = ref(SharedData.loadStore('yuesao_tasks_done', SharedData.seeds.done));
+        const persistDone = () => SharedData.saveStore('yuesao_tasks_done', doneMap.value);
+
+        // short：Tab 短名（"宝妈护理 5/9" 全长在 375px 放不下会被截断，Tab 用两字短名）
+        const GROUP_SHORT = { mom: '宝妈', baby: '宝宝', clean: '清洁', meal: '月子餐' };
+        // 服务范围裁剪：mom 只照顾宝妈（去宝宝组 + 清洁组内婴儿项，月子餐保留）/ baby 只照顾宝宝（去宝妈组与月子餐组）
+        const GROUPS_BY_SCOPE = { both: ['mom', 'baby', 'clean', 'meal'], mom: ['mom', 'clean', 'meal'], baby: ['baby', 'clean'] };
+        const MOM_SCOPE_CLEAN_SKIP = ['C02', 'C05']; // 温奶器消毒 / 婴儿床整理：小月子单无宝宝用品
+        const groups = computed(() => TASK_DEFS
+          .filter(g => GROUPS_BY_SCOPE[scope].indexOf(g.key) >= 0)
+          .map(g => ({
+            key: g.key, name: g.name, short: GROUP_SHORT[g.key],
+            items: g.items
+              .filter(it => !(scope === 'mom' && g.key === 'clean' && MOM_SCOPE_CLEAN_SKIP.indexOf(it.id) >= 0))
+              .map(it => Object.assign({}, it, { done: !!doneMap.value[it.id] }))
+          })));
+
+        // 今日未生成的任务，按原因分组（窗口期未到 / 客户订单级豁免）；体重测量（B13）为随时登记制，入口在上方「体重记录」，不在此列
+        // M03 母乳喂养指导 / M04 乳房按摩与清洁：客户在客户端「服务偏好」声明不需要，本单服务期内不生成（规则表 v0.9 订单级豁免，白名单仅宝妈侧服务项）
+        const hiddenGroups = computed(() => [
+          { label: '未到窗口期', items: [
+            ...(scope !== 'baby' ? [{ name: '宝妈洗澡水准备', reason: '剖腹产第10天后开始 · 还差1天' }] : []),
+            ...(scope !== 'mom' ? [{ name: '宝宝排气操', reason: '出生15天后开始 · 还差6天' }] : [])
+          ]},
+          ...(scope !== 'baby' ? [{ label: '客户声明不需要', items: [
+            { name: '母乳喂养指导', reason: '本单内不生成' },
+            { name: '乳房按摩与清洁', reason: '本单内不生成' }
+          ] }] : [])
+        ].filter(g => g.items.length));
+        const hiddenCount = computed(() => hiddenGroups.value.reduce((n, g) => n + g.items.length, 0));
+
+        const activeTab = ref(0);
+        const currentItems = computed(() => groups.value[activeTab.value].items);
+        const groupDone = (g) => g.items.filter(i => i.done).length;
+        const countable = computed(() => groups.value.flatMap(g => g.items));
+        const doneCount = computed(() => countable.value.filter(i => i.done).length);
+        const totalCount = computed(() => countable.value.length);
+        const progressPct = computed(() => totalCount.value ? Math.round(doneCount.value / totalCount.value * 100) : 0);
+
+        // ==================== 流水数据（与"流水"页共享 localStorage） ====================
+        // 流水数据由 shared-data.js 按订单和日志日期提供。
+        const records = ref(SharedData.loadStore('yuesao_records', SharedData.seeds.records));
+        const saveRecords = () => SharedData.saveStore('yuesao_records', records.value);
+        const nextId = () => Math.max(0, ...records.value.map(r => r.id)) + 1;
+        const nowHM = SharedData.nowHM;
+
+        // ==================== 时间修改（喂奶/喂水、大小便弹层共用） ====================
+        // 场景：补记——做完没来得及记，事后把记录落到实际发生时间
+        const showTimePicker = ref(false);
+        const timePickerTarget = ref('feed'); // 'feed' | 'diaper'
+        const timeValue = ref(['12', '00']);
+        const openTimePicker = (which, hm) => {
+          timePickerTarget.value = which;
+          timeValue.value = hm.split(':');
+          showTimePicker.value = true;
+        };
+        const onTimeConfirm = ({ selectedValues }) => {
+          const hm = selectedValues[0] + ':' + selectedValues[1];
+          if (timePickerTarget.value === 'feed') feedForm.value.time = hm;
+          else diaperForm.value.time = hm;
+          showTimePicker.value = false;
+        };
+
+        // ==================== 产康服务额度入口（与产康页共享订单级数据） ====================
+        // 总额度来自套餐配置（本单 Y5 · 42天档：P01 祛头风×2、P02 疼痛缓解×3；P03 体质调理仅 S6/S7 不适用）
+        // day/date 把记录挂到对应护理日志（Q9 已决：执行记录随当日日志提交客户确认）；今日=08-11（上户第5天）
+        const QUOTA_TOTAL = { P01: 2, P02: 3 };
+        const quotaHistory = ref(SharedData.loadStore('yuesao_quota', SharedData.seeds.quota));
+        const quotaTotalLeft = computed(() => QUOTA_TOTAL.P01 + QUOTA_TOTAL.P02 - quotaHistory.value.length);
+        const quotaTodayCount = computed(() => quotaHistory.value.filter(h => h.date === '08-11').length);
+
+        // ==================== 体重记录入口（与体重页共享订单级数据） ====================
+        let wStored = SharedData.loadStore('yuesao_weight', SharedData.seeds.weight);
+        if (!Array.isArray(wStored)) { wStored = SharedData.clone(SharedData.seeds.weight); SharedData.saveStore('yuesao_weight', wStored); }
+        const weightRecords = ref(wStored);
+        const weightLatestText = computed(() => {
+          if (!weightRecords.value.length) return '暂无记录';
+          const latest = [...weightRecords.value].sort((a, b) => b.day - a.day || b.time.localeCompare(a.time))[0];
+          return '最新 ' + latest.kg.toFixed(2) + ' kg · 第' + latest.day + '天';
+        });
+
+        // ==================== 快捷录入 1：喂奶/喂水 ====================
+        const showFeed = ref(false);
+        const feedTypes = [{ value: 'milk', label: '母乳亲喂' }, { value: 'formula', label: '奶粉' }, { value: 'water', label: '喂水' }];
+        const feedForm = ref({ type: 'milk', ml: 60, time: '', burped: false, bottleClean: false });
+        const openFeed = () => {
+          if (!SharedData.guardEditable()) return;
+          feedForm.value = { type: 'milk', ml: 60, time: TrainingNormal.getRecordTime('feed') || nowHM(), burped: false, bottleClean: false };
+          showFeed.value = true;
+        };
+        const saveFeed = () => {
+          if (!SharedData.guardEditable()) return;
+          const f = feedForm.value;
+          const rec = { id: nextId(), kind: f.type, time: f.time, ml: f.type === 'milk' ? null : f.ml };
+          // 联动字段（原事件驱动项下沉）：喂奶带拍嗝、奶粉带奶具消毒
+          if (f.type !== 'water') rec.burped = f.burped;
+          if (f.type === 'formula') rec.bottleClean = f.bottleClean;
+          records.value.unshift(rec);
+          saveRecords();
+          showFeed.value = false;
+          const retry = TrainingNormal.reviewRecord('feed', rec);
+          if (retry) {
+            vant.showConfirmDialog({ title: retry.title, message: retry.message, confirmButtonText: '撤销并重填', cancelButtonText: '保留记录', teleport: '.phone-shell' })
+              .then(() => { TrainingNormal.removeRecord(rec.id); openFeed(); }).catch(() => {});
+            return;
+          }
+          vant.showToast(f.type !== 'water' && !f.burped ? '已记录，记得给宝宝拍嗝～' : '已记录');
+        };
+
+        // ==================== 快捷录入 2：大小便 ====================
+        const showDiaper = ref(false);
+        const poopColors = [
+          { name: '黑', hex: '#4a3f35' }, { name: '黄', hex: '#f0c14b' },
+          { name: '绿', hex: '#6faa5c' }, { name: '陶土', hex: '#d8c9b8' }
+        ];
+        const poopTextures = ['软', '稀', '水样', '蛋花样', '水渣分离'];
+        const amounts = ['多', '中', '少'];
+        const diaperForm = ref({ kind: 'poop', color: '黄', texture: '软', amount: '中', time: '' });
+        const openDiaper = () => {
+          if (!SharedData.guardEditable()) return;
+          diaperForm.value = { kind: 'poop', color: '黄', texture: '软', amount: '中', time: TrainingNormal.getRecordTime('diaper') || nowHM() };
+          showDiaper.value = true;
+        };
+        const saveDiaper = () => {
+          if (!SharedData.guardEditable()) return;
+          const f = diaperForm.value;
+          const rec = { id: nextId(), kind: f.kind, time: f.time, amount: f.amount };
+          if (f.kind === 'poop') { rec.color = f.color; rec.texture = f.texture; }
+          records.value.unshift(rec);
+          saveRecords();
+          showDiaper.value = false;
+          const retry = TrainingNormal.reviewRecord('diaper', rec);
+          if (retry) {
+            vant.showConfirmDialog({ title: retry.title, message: retry.message, confirmButtonText: '撤销并重填', cancelButtonText: '保留记录', teleport: '.phone-shell' })
+              .then(() => { TrainingNormal.removeRecord(rec.id); openDiaper(); }).catch(() => {});
+            return;
+          }
+          vant.showToast(f.kind === 'poop' && f.texture !== '软' ? '已记录，注意持续观察' : '已记录');
+        };
+
+        // ==================== 快捷录入 3：体温 ====================
+        const showTemp = ref(false);
+        // 测量对象随服务范围裁剪：只照顾宝妈单无宝宝项，只照顾宝宝单无宝妈项（月嫂自测恒在）
+        const tempTargets = computed(() => ([
+          ...(scope !== 'baby' ? [{ value: 'mom', label: '宝妈' }] : []),
+          ...(scope !== 'mom' ? [{ value: 'baby', label: '宝宝' }] : []),
+          { value: 'worker', label: '月嫂' }
+        ]));
+        const tempForm = ref({ target: 'baby', period: 'am', value: 36.6 });
+        const vitals = ref(SharedData.loadStore('yuesao_vitals', SharedData.seeds.vitals));
+        const tempAbnormal = computed(() => tempForm.value.value >= 37.3 || tempForm.value.value < 36.0);
+        const openTemp = (target) => {
+          if (!SharedData.guardEditable()) return;
+          const stored = vitals.value[target] || { am: null, pm: null };
+          const period = new Date().getHours() < 12 ? 'am' : 'pm';
+          tempForm.value = { target: target, period: period, value: stored[period] != null ? stored[period] : 36.6 };
+          showTemp.value = true;
+        };
+        const saveTemp = () => {
+          if (!SharedData.guardEditable()) return;
+          const f = tempForm.value;
+          vitals.value[f.target][f.period] = Number(f.value.toFixed(1));
+          SharedData.saveStore('yuesao_vitals', vitals.value);
+          // 联动任务完成状态：M01 宝妈 / B01 宝宝 / C07 月嫂
+          const taskId = { mom: 'M01', baby: 'B01', worker: 'C07' }[f.target];
+          doneMap.value[taskId] = true;
+          persistDone();
+          showTemp.value = false;
+          // ALT-04 规则演示
+          vant.showToast(tempAbnormal.value ? '已记录，体温异常，请复测并关注' : '已记录');
+        };
+
+        // ==================== 快捷录入 4：喂补记录（B14） ====================
+        const showSupp = ref(false);
+        const suppForm = ref({ AD: false, D3: false });
+        const openSupp = () => { if (!SharedData.guardEditable()) return; suppForm.value = { AD: false, D3: false }; showSupp.value = true; };
+        const saveSupp = () => {
+          if (!SharedData.guardEditable()) return;
+          if (!suppForm.value.AD && !suppForm.value.D3) { vant.showToast('请勾选今日喂补项'); return; }
+          doneMap.value.B14 = true;
+          persistDone();
+          showSupp.value = false;
+          vant.showToast('已记录喂补（D3 400IU/天）');
+        };
+
+        // ==================== 任务点击分发 ====================
+        const onTaskClick = (it) => {
+          if (it.link) { location.href = it.link; return; }
+          if (it.action === 'supp') { openSupp(); return; }
+          if (it.action && it.action.indexOf('temp:') === 0) { openTemp(it.action.split(':')[1]); return; }
+          if (!SharedData.guardEditable()) return;
+          doneMap.value[it.id] = !doneMap.value[it.id];
+          persistDone();
+        };
+
+        // ==================== 提交日报（进预览页） ====================
+        const logStatus = ref(SharedData.loadStore('yuesao_log_status', { submitted: false }));
+        const goReport = () => { location.href = 'yuesao-report.html?date=today'; };
+
+        const missingEntry = TrainingNormal.consumeMissingEntry();
+        if (missingEntry) {
+          setTimeout(() => {
+            if (missingEntry === 'feed') openFeed();
+            else if (missingEntry === 'diaper') openDiaper();
+            else if (missingEntry === 'temp') openTemp('baby');
+          }, 250);
+        }
+
+        return {
+          hasOrder,
+          scope,
+          ctx,
+          groups, hiddenGroups, hiddenCount, activeTab, currentItems,
+          groupDone, doneCount, totalCount, progressPct,
+          records, quotaTotalLeft, quotaTodayCount, weightLatestText,
+          showFeed, feedTypes, feedForm, openFeed, saveFeed,
+          showDiaper, poopColors, poopTextures, amounts, diaperForm, openDiaper, saveDiaper,
+          showTemp, tempTargets, tempForm, tempAbnormal, openTemp, saveTemp,
+          showSupp, suppForm, saveSupp,
+          showTimePicker, timeValue, openTimePicker, onTimeConfirm,
+          onTaskClick, logStatus, goReport, location
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
